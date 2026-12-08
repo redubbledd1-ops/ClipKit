@@ -16,8 +16,7 @@
 
 ## Known issues / polish
 - [x] Queue UI: clear finished/cancelled/error jobs from the list
-- [ ] Queue UI: reorder queued jobs (Merge already has this for its
-      pending-files list, before they're queued)
+- [x] Queue UI: reorder queued jobs via drag handle (JobQueue.reorder)
 - [x] Better error surfacing: SkippedFilesList keeps probe/build failures
       visible per screen until cleared, instead of a vanishing snackbar
 
