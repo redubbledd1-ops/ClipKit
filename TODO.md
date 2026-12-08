@@ -8,12 +8,15 @@
       `FfmpegPaths`)
 - [ ] Drag & drop of folders, not just individual files (desktop_drop
       currently only hands us file paths)
-- [ ] Real end-to-end test with the C:\Heavy VP8 files: confirm the
-      remux-fails -> re-encode fallback actually triggers and works
+- [x] Real end-to-end test with a C:\Heavy file (dvvideo .avi): confirmed
+      remux-fails -> re-encode fallback triggers, ffmpeg runs, output is
+      valid h264/aac mp4. (C:\Heavy had no .webm/vp8 files to test that
+      exact codec, but the same code path handles any unsupported codec.)
 
 ## Known issues / polish
-- [ ] Queue UI: clear finished/cancelled jobs from the list, reorder
-      queued jobs
+- [x] Queue UI: clear finished/cancelled/error jobs from the list
+- [ ] Queue UI: reorder queued jobs (Merge already has this for its
+      pending-files list, before they're queued)
 - [ ] Better error surfacing: probe failures currently only show a
       snackbar while adding files; worth a persistent error list per the
       original spec
