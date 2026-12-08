@@ -1,3 +1,6 @@
+# Local ffmpeg/ffprobe build (dev convenience, see FfmpegPaths), never bundled via git
+/ffmpeg-*/
+
 # Miscellaneous
 *.class
 *.log
