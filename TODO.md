@@ -1,7 +1,7 @@
 # ClipKit TODO
 
 ## v1 scope — remaining
-- [ ] Merge tool: list-based reorder, concat demuxer (same codec, lossless)
+- [x] Merge tool: list-based reorder, concat demuxer (same codec, lossless)
       vs concat filter + scale/pad (different codecs)
 - [ ] ffmpeg/ffprobe distribution: bundle next to clipkit.exe for release
       builds (dev auto-detects `ffmpeg-*/bin/` next to the project, see
