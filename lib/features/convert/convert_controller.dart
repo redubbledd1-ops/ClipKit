@@ -1,15 +1,10 @@
 import 'package:path/path.dart' as p;
 
 import '../../core/ffmpeg/ffprobe_service.dart';
+import '../../core/ffmpeg/mp4_compat.dart';
 import '../../core/models/convert_target.dart';
 import '../../core/models/job.dart';
 import '../../core/models/media_info.dart';
-
-/// Video/audio codecs ffmpeg can remux (`-c copy`) straight into an MP4
-/// container without re-encoding. Anything else (e.g. vp8, vp9, theora)
-/// needs a re-encode.
-const _mp4CopyableVideoCodecs = {'h264', 'hevc', 'mpeg4', 'av1'};
-const _mp4CopyableAudioCodecs = {'aac', 'mp3', 'ac3', 'alac'};
 
 /// Builds ffmpeg [Job]s for the Convert tool: probes each input file,
 /// decides remux-vs-reencode for lossless MP4 conversion, and picks a
@@ -50,10 +45,10 @@ class ConvertController {
     bool losslessIfPossible,
   ) {
     final videoOk = info.videoCodec != null &&
-        _mp4CopyableVideoCodecs.contains(info.videoCodec);
+        mp4CopyableVideoCodecs.contains(info.videoCodec);
     final audioOk = !info.hasAudio ||
         (info.audioCodec != null &&
-            _mp4CopyableAudioCodecs.contains(info.audioCodec));
+            mp4CopyableAudioCodecs.contains(info.audioCodec));
 
     if (losslessIfPossible && videoOk && audioOk) {
       return ([

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../compress/compress_screen.dart';
 import '../convert/convert_screen.dart';
+import '../crop_resize/crop_resize_screen.dart';
 
 /// One window, a few tools: a side rail switches between them.
 class HomeShell extends StatefulWidget {
@@ -17,6 +18,7 @@ class _HomeShellState extends State<HomeShell> {
   static const _screens = [
     ConvertScreen(),
     CompressScreen(),
+    CropResizeScreen(),
   ];
 
   @override
@@ -36,6 +38,10 @@ class _HomeShellState extends State<HomeShell> {
               NavigationRailDestination(
                 icon: Icon(Icons.compress),
                 label: Text('Compress'),
+              ),
+              NavigationRailDestination(
+                icon: Icon(Icons.crop),
+                label: Text('Crop'),
               ),
             ],
           ),
