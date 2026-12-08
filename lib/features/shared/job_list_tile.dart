@@ -14,12 +14,23 @@ class JobListTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListTile(
       title: Text(p.basename(job.inputPath)),
-      subtitle: _buildSubtitle(context),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildStatusLine(context),
+          if (job.note != null)
+            Text(
+              job.note!,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+        ],
+      ),
       trailing: _buildTrailing(context),
     );
   }
 
-  Widget _buildSubtitle(BuildContext context) {
+  Widget _buildStatusLine(BuildContext context) {
     switch (job.status) {
       case JobStatus.queued:
         return const Text('Queued');

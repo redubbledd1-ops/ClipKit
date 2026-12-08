@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'features/convert/convert_screen.dart';
+import 'features/shared/home_shell.dart';
 
 class ClipKitApp extends StatelessWidget {
   const ClipKitApp({super.key});
@@ -11,7 +11,7 @@ class ClipKitApp extends StatelessWidget {
       title: 'ClipKit',
       debugShowCheckedModeBanner: false,
       theme: _buildTheme(),
-      home: const ConvertScreen(),
+      home: const HomeShell(),
     );
   }
 

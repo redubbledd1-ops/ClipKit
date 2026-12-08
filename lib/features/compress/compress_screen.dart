@@ -1,0 +1,192 @@
+import 'package:flutter/material.dart';
+
+import '../../core/models/compress_preset.dart';
+import '../../core/models/downscale_option.dart';
+import '../../core/models/job_status.dart';
+import '../../core/queue/job_queue.dart';
+import '../shared/drag_drop_zone.dart';
+import '../shared/job_list_tile.dart';
+import '../shared/output_folder_picker.dart';
+import 'compress_controller.dart';
+
+/// Compress tool: quality presets or a target-size-in-MB mode, with
+/// optional downscale. Same queue/drop UI as Convert.
+class CompressScreen extends StatefulWidget {
+  const CompressScreen({super.key});
+
+  @override
+  State<CompressScreen> createState() => _CompressScreenState();
+}
+
+class _CompressScreenState extends State<CompressScreen> {
+  final _queue = JobQueue();
+  final _controller = CompressController();
+  final _targetSizeTextController = TextEditingController(text: '25');
+
+  CompressPreset _preset = CompressPreset.medium;
+  DownscaleOption _downscale = DownscaleOption.original;
+  bool _useTargetSize = false;
+  String? _outputDir;
+  bool _isAddingFiles = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _queue.addListener(_onQueueChanged);
+  }
+
+  @override
+  void dispose() {
+    _queue.removeListener(_onQueueChanged);
+    _targetSizeTextController.dispose();
+    super.dispose();
+  }
+
+  void _onQueueChanged() => setState(() {});
+
+  Future<void> _handleFilesDropped(List<String> paths) async {
+    setState(() => _isAddingFiles = true);
+    final targetSizeMb = double.tryParse(_targetSizeTextController.text);
+
+    for (final path in paths) {
+      try {
+        final job = await _controller.buildJob(
+          inputPath: path,
+          preset: _useTargetSize ? null : _preset,
+          targetSizeMb: _useTargetSize ? targetSizeMb : null,
+          downscale: _downscale,
+          outputDir: _outputDir,
+        );
+        _queue.addJob(job);
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Skipped $path: $e')),
+        );
+      }
+    }
+    if (mounted) setState(() => _isAddingFiles = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hasQueuedJobs =
+        _queue.jobs.any((j) => j.status == JobStatus.queued);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('ClipKit — Compress')),
+      body: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildModeRow(),
+            const SizedBox(height: 8),
+            _buildDownscaleAndTipsRow(),
+            const SizedBox(height: 8),
+            OutputFolderPicker(
+              outputDir: _outputDir,
+              onChanged: (path) => setState(() => _outputDir = path),
+            ),
+            const SizedBox(height: 16),
+            Expanded(
+              child: DragDropZone(
+                onFilesDropped: _handleFilesDropped,
+                child: _buildQueueArea(),
+              ),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed:
+                  (!_queue.isRunning && hasQueuedJobs) ? _queue.start : null,
+              child: Text(_queue.isRunning ? 'Compressing…' : 'Start'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildModeRow() {
+    return Row(
+      children: [
+        ChoiceChip(
+          label: const Text('Quality preset'),
+          selected: !_useTargetSize,
+          onSelected: (_) => setState(() => _useTargetSize = false),
+        ),
+        const SizedBox(width: 8),
+        ChoiceChip(
+          label: const Text('Target size'),
+          selected: _useTargetSize,
+          onSelected: (_) => setState(() => _useTargetSize = true),
+        ),
+        const SizedBox(width: 16),
+        if (!_useTargetSize)
+          DropdownButton<CompressPreset>(
+            value: _preset,
+            items: CompressPreset.values
+                .map((p) => DropdownMenuItem(value: p, child: Text(p.label)))
+                .toList(),
+            onChanged: (v) => setState(() => _preset = v!),
+          )
+        else
+          SizedBox(
+            width: 100,
+            child: TextField(
+              controller: _targetSizeTextController,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(suffixText: 'MB'),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildDownscaleAndTipsRow() {
+    return Row(
+      children: [
+        DropdownButton<DownscaleOption>(
+          value: _downscale,
+          items: DownscaleOption.values
+              .map((d) => DropdownMenuItem(value: d, child: Text(d.label)))
+              .toList(),
+          onChanged: (v) => setState(() => _downscale = v!),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          child: Text(
+            'Tip: lower resolution and a smaller target size shrink the '
+            'file most; a higher quality preset number keeps more detail '
+            'but makes a bigger file.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildQueueArea() {
+    if (_queue.jobs.isEmpty) {
+      return Center(
+        child: Text(
+          _isAddingFiles ? 'Reading file info…' : 'Drag & drop files here',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+      );
+    }
+
+    return ListView.builder(
+      itemCount: _queue.jobs.length,
+      itemBuilder: (context, index) {
+        final job = _queue.jobs[index];
+        return JobListTile(
+          job: job,
+          onCancel: () => _queue.cancelJob(job),
+        );
+      },
+    );
+  }
+}
