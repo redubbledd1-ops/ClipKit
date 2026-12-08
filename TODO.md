@@ -20,10 +20,13 @@
 - [x] Better error surfacing: SkippedFilesList keeps probe/build failures
       visible per screen until cleared, instead of a vanishing snackbar
 
-## Bigger design question (not started)
-- [ ] One shared file list across Convert/Compress/Crop, so a batch can
+## Bigger design question
+- [x] One shared file list across Convert/Compress/Crop, so a batch can
       mix actions per file instead of each tool having its own isolated
-      queue. Bigger refactor — decide before starting.
+      queue. Added MediaLibrary + MediaLibraryPanel, owned by HomeShell,
+      passed into all three screens; each screen adds its selected files
+      to the shared queue with its own settings. Merge intentionally
+      kept on its own separate list.
 
 ## v2 (explicitly out of scope for now)
 - [ ] Trim with preview
