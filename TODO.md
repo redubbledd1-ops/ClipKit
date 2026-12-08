@@ -18,9 +18,8 @@
 - [x] Queue UI: clear finished/cancelled/error jobs from the list
 - [ ] Queue UI: reorder queued jobs (Merge already has this for its
       pending-files list, before they're queued)
-- [ ] Better error surfacing: probe failures currently only show a
-      snackbar while adding files; worth a persistent error list per the
-      original spec
+- [x] Better error surfacing: SkippedFilesList keeps probe/build failures
+      visible per screen until cleared, instead of a vanishing snackbar
 
 ## Bigger design question (not started)
 - [ ] One shared file list across Convert/Compress/Crop, so a batch can
