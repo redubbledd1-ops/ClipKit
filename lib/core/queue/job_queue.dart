@@ -45,6 +45,18 @@ class JobQueue extends ChangeNotifier {
       j.status == JobStatus.error ||
       j.status == JobStatus.cancelled);
 
+  /// Moves a still-queued job to a new position. No-op for a job that's
+  /// already running or finished, so the running/done order can't be
+  /// disturbed mid-batch.
+  void reorder(int oldIndex, int newIndex) {
+    if (oldIndex < 0 || oldIndex >= _jobs.length) return;
+    if (_jobs[oldIndex].status != JobStatus.queued) return;
+
+    final job = _jobs.removeAt(oldIndex);
+    _jobs.insert(newIndex, job);
+    notifyListeners();
+  }
+
   /// Runs all queued jobs sequentially. Safe to call again after it
   /// finishes to pick up newly added jobs.
   Future<void> start() async {

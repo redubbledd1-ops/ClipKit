@@ -150,12 +150,16 @@ class _ConvertScreenState extends State<ConvertScreen> {
       );
     }
 
-    return ListView.builder(
+    return ReorderableListView.builder(
+      buildDefaultDragHandles: false,
+      onReorderItem: _queue.reorder,
       itemCount: _queue.jobs.length,
       itemBuilder: (context, index) {
         final job = _queue.jobs[index];
         return JobListTile(
+          key: ValueKey(job.id),
           job: job,
+          index: index,
           onCancel: () => _queue.cancelJob(job),
         );
       },

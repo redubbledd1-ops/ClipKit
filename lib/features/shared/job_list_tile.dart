@@ -8,7 +8,17 @@ class JobListTile extends StatelessWidget {
   final Job job;
   final VoidCallback onCancel;
 
-  const JobListTile({super.key, required this.job, required this.onCancel});
+  /// Position in the reorderable list, needed only to show a drag
+  /// handle for still-queued jobs. Omit when the list isn't
+  /// reorderable (e.g. inside a plain ListView).
+  final int? index;
+
+  const JobListTile({
+    super.key,
+    required this.job,
+    required this.onCancel,
+    this.index,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -49,7 +59,27 @@ class JobListTile extends StatelessWidget {
   }
 
   Widget? _buildTrailing(BuildContext context) {
-    if (job.status == JobStatus.queued || job.status == JobStatus.running) {
+    if (job.status == JobStatus.queued) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (index != null)
+            ReorderableDragStartListener(
+              index: index!,
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 4),
+                child: Icon(Icons.drag_handle),
+              ),
+            ),
+          IconButton(
+            icon: const Icon(Icons.close),
+            tooltip: 'Cancel',
+            onPressed: onCancel,
+          ),
+        ],
+      );
+    }
+    if (job.status == JobStatus.running) {
       return IconButton(
         icon: const Icon(Icons.close),
         tooltip: 'Cancel',

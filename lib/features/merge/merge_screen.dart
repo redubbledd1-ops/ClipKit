@@ -126,12 +126,16 @@ class _MergeScreenState extends State<MergeScreen> {
               height: 120,
               child: _queue.jobs.isEmpty
                   ? const Center(child: Text('No merge jobs queued yet'))
-                  : ListView.builder(
+                  : ReorderableListView.builder(
+                      buildDefaultDragHandles: false,
+                      onReorderItem: _queue.reorder,
                       itemCount: _queue.jobs.length,
                       itemBuilder: (context, index) {
                         final job = _queue.jobs[index];
                         return JobListTile(
+                          key: ValueKey(job.id),
                           job: job,
+                          index: index,
                           onCancel: () => _queue.cancelJob(job),
                         );
                       },
