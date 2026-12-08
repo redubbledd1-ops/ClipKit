@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../../core/models/convert_target.dart';
 import '../../core/models/job_status.dart';
+import '../../core/models/skipped_file.dart';
 import '../../core/queue/job_queue.dart';
 import '../shared/drag_drop_zone.dart';
 import '../shared/job_list_tile.dart';
 import '../shared/output_folder_picker.dart';
+import '../shared/skipped_files_list.dart';
 import 'convert_controller.dart';
 
 /// Batch convert tool: drag & drop files -> queue -> start.
@@ -24,6 +26,7 @@ class _ConvertScreenState extends State<ConvertScreen> {
   bool _losslessIfPossible = true;
   String? _outputDir;
   bool _isAddingFiles = false;
+  final List<SkippedFile> _skippedFiles = [];
 
   @override
   void initState() {
@@ -51,10 +54,7 @@ class _ConvertScreenState extends State<ConvertScreen> {
         );
         _queue.addJob(job);
       } catch (e) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Skipped $path: $e')),
-        );
+        _skippedFiles.add(SkippedFile(path: path, reason: e.toString()));
       }
     }
     if (mounted) setState(() => _isAddingFiles = false);
@@ -79,6 +79,10 @@ class _ConvertScreenState extends State<ConvertScreen> {
               onChanged: (path) => setState(() => _outputDir = path),
             ),
             const SizedBox(height: 16),
+            SkippedFilesList(
+              skippedFiles: _skippedFiles,
+              onClear: () => setState(_skippedFiles.clear),
+            ),
             Expanded(
               child: DragDropZone(
                 onFilesDropped: _handleFilesDropped,

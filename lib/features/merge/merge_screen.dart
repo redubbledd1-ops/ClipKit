@@ -26,6 +26,7 @@ class _MergeScreenState extends State<MergeScreen> {
   final List<String> _pendingFiles = [];
   String? _outputDir;
   bool _isBuildingJob = false;
+  String? _mergeError;
 
   @override
   void initState() {
@@ -58,7 +59,10 @@ class _MergeScreenState extends State<MergeScreen> {
   }
 
   Future<void> _addMergeJobToQueue() async {
-    setState(() => _isBuildingJob = true);
+    setState(() {
+      _isBuildingJob = true;
+      _mergeError = null;
+    });
     try {
       final job = await _controller.buildJob(
         inputPaths: List.of(_pendingFiles),
@@ -68,10 +72,7 @@ class _MergeScreenState extends State<MergeScreen> {
       _queue.addJob(job);
       setState(() => _pendingFiles.clear());
     } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not build merge job: $e')),
-      );
+      setState(() => _mergeError = e.toString());
     } finally {
       if (mounted) setState(() => _isBuildingJob = false);
     }
@@ -108,6 +109,7 @@ class _MergeScreenState extends State<MergeScreen> {
               onChanged: (path) => setState(() => _outputDir = path),
             ),
             const SizedBox(height: 16),
+            if (_mergeError != null) _buildMergeErrorBanner(),
             Expanded(
               child: DragDropZone(
                 onFilesDropped: _handleFilesDropped,
@@ -154,6 +156,33 @@ class _MergeScreenState extends State<MergeScreen> {
                   ),
                 ),
               ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMergeErrorBanner() {
+    final errorColor = Theme.of(context).colorScheme.error;
+    return Card(
+      color: errorColor.withValues(alpha: 0.08),
+      margin: const EdgeInsets.only(bottom: 8),
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: Row(
+          children: [
+            Icon(Icons.error_outline, color: errorColor, size: 18),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Could not build merge job: $_mergeError',
+                style: TextStyle(color: errorColor),
+              ),
+            ),
+            TextButton(
+              onPressed: () => setState(() => _mergeError = null),
+              child: const Text('Clear'),
             ),
           ],
         ),

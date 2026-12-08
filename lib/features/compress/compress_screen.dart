@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import '../../core/models/compress_preset.dart';
 import '../../core/models/downscale_option.dart';
 import '../../core/models/job_status.dart';
+import '../../core/models/skipped_file.dart';
 import '../../core/queue/job_queue.dart';
 import '../shared/drag_drop_zone.dart';
 import '../shared/job_list_tile.dart';
 import '../shared/output_folder_picker.dart';
+import '../shared/skipped_files_list.dart';
 import 'compress_controller.dart';
 
 /// Compress tool: quality presets or a target-size-in-MB mode, with
@@ -28,6 +30,7 @@ class _CompressScreenState extends State<CompressScreen> {
   bool _useTargetSize = false;
   String? _outputDir;
   bool _isAddingFiles = false;
+  final List<SkippedFile> _skippedFiles = [];
 
   @override
   void initState() {
@@ -59,10 +62,7 @@ class _CompressScreenState extends State<CompressScreen> {
         );
         _queue.addJob(job);
       } catch (e) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Skipped $path: $e')),
-        );
+        _skippedFiles.add(SkippedFile(path: path, reason: e.toString()));
       }
     }
     if (mounted) setState(() => _isAddingFiles = false);
@@ -89,6 +89,10 @@ class _CompressScreenState extends State<CompressScreen> {
               onChanged: (path) => setState(() => _outputDir = path),
             ),
             const SizedBox(height: 16),
+            SkippedFilesList(
+              skippedFiles: _skippedFiles,
+              onClear: () => setState(_skippedFiles.clear),
+            ),
             Expanded(
               child: DragDropZone(
                 onFilesDropped: _handleFilesDropped,

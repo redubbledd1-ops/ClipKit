@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../../core/models/crop_preset.dart';
 import '../../core/models/job_status.dart';
+import '../../core/models/skipped_file.dart';
 import '../../core/queue/job_queue.dart';
 import '../shared/drag_drop_zone.dart';
 import '../shared/job_list_tile.dart';
 import '../shared/output_folder_picker.dart';
+import '../shared/skipped_files_list.dart';
 import 'crop_resize_controller.dart';
 
 /// Crop/Resize tool: aspect-ratio crop presets (or custom x/y/w/h) plus
@@ -32,6 +34,7 @@ class _CropResizeScreenState extends State<CropResizeScreen> {
   bool _resizeEnabled = false;
   String? _outputDir;
   bool _isAddingFiles = false;
+  final List<SkippedFile> _skippedFiles = [];
 
   @override
   void initState() {
@@ -85,10 +88,7 @@ class _CropResizeScreenState extends State<CropResizeScreen> {
         );
         _queue.addJob(job);
       } catch (e) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Skipped $path: $e')),
-        );
+        _skippedFiles.add(SkippedFile(path: path, reason: e.toString()));
       }
     }
     if (mounted) setState(() => _isAddingFiles = false);
@@ -119,6 +119,10 @@ class _CropResizeScreenState extends State<CropResizeScreen> {
               onChanged: (path) => setState(() => _outputDir = path),
             ),
             const SizedBox(height: 16),
+            SkippedFilesList(
+              skippedFiles: _skippedFiles,
+              onClear: () => setState(_skippedFiles.clear),
+            ),
             Expanded(
               child: DragDropZone(
                 onFilesDropped: _handleFilesDropped,
