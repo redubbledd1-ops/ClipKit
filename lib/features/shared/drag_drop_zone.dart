@@ -1,7 +1,10 @@
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
 
-/// A full-size drop target that reports dropped file paths.
+import '../../core/io/dropped_paths.dart';
+
+/// A full-size drop target that reports dropped file paths. Dropping a
+/// folder expands it (recursively) to the media files it contains.
 class DragDropZone extends StatefulWidget {
   final void Function(List<String> paths) onFilesDropped;
   final Widget child;
@@ -22,9 +25,10 @@ class _DragDropZoneState extends State<DragDropZone> {
   @override
   Widget build(BuildContext context) {
     return DropTarget(
-      onDragDone: (details) {
+      onDragDone: (details) async {
         setState(() => _isDragging = false);
-        widget.onFilesDropped(details.files.map((f) => f.path).toList());
+        final paths = details.files.map((f) => f.path).toList();
+        widget.onFilesDropped(await expandDroppedPaths(paths));
       },
       onDragEntered: (_) => setState(() => _isDragging = true),
       onDragExited: (_) => setState(() => _isDragging = false),
