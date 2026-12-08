@@ -1,25 +1,28 @@
 import 'package:flutter/material.dart';
 
+import '../../core/library/media_library.dart';
 import '../../core/models/convert_target.dart';
 import '../../core/models/job_status.dart';
 import '../../core/models/skipped_file.dart';
 import '../../core/queue/job_queue.dart';
-import '../shared/drag_drop_zone.dart';
 import '../shared/job_list_tile.dart';
+import '../shared/media_library_panel.dart';
 import '../shared/output_folder_picker.dart';
 import '../shared/skipped_files_list.dart';
 import 'convert_controller.dart';
 
-/// Batch convert tool: drag & drop files -> queue -> start.
+/// Batch convert tool: pick files from the shared library, queue them.
 class ConvertScreen extends StatefulWidget {
-  const ConvertScreen({super.key});
+  final MediaLibrary library;
+  final JobQueue queue;
+
+  const ConvertScreen({super.key, required this.library, required this.queue});
 
   @override
   State<ConvertScreen> createState() => _ConvertScreenState();
 }
 
 class _ConvertScreenState extends State<ConvertScreen> {
-  final _queue = JobQueue();
   final _controller = ConvertController();
 
   ConvertTarget _target = ConvertTarget.mp4;
@@ -31,20 +34,25 @@ class _ConvertScreenState extends State<ConvertScreen> {
   @override
   void initState() {
     super.initState();
-    _queue.addListener(_onQueueChanged);
+    widget.library.addListener(_onChanged);
+    widget.queue.addListener(_onChanged);
   }
 
   @override
   void dispose() {
-    _queue.removeListener(_onQueueChanged);
+    widget.library.removeListener(_onChanged);
+    widget.queue.removeListener(_onChanged);
     super.dispose();
   }
 
-  void _onQueueChanged() => setState(() {});
+  void _onChanged() => setState(() {});
 
-  Future<void> _handleFilesDropped(List<String> paths) async {
+  Future<void> _addSelectedToQueue() async {
+    final selected = widget.library.selected.toList();
+    if (selected.isEmpty) return;
+
     setState(() => _isAddingFiles = true);
-    for (final path in paths) {
+    for (final path in selected) {
       try {
         final job = await _controller.buildJob(
           inputPath: path,
@@ -52,7 +60,7 @@ class _ConvertScreenState extends State<ConvertScreen> {
           losslessIfPossible: _losslessIfPossible,
           outputDir: _outputDir,
         );
-        _queue.addJob(job);
+        widget.queue.addJob(job);
       } catch (e) {
         _skippedFiles.add(SkippedFile(path: path, reason: e.toString()));
       }
@@ -63,51 +71,72 @@ class _ConvertScreenState extends State<ConvertScreen> {
   @override
   Widget build(BuildContext context) {
     final hasQueuedJobs =
-        _queue.jobs.any((j) => j.status == JobStatus.queued);
+        widget.queue.jobs.any((j) => j.status == JobStatus.queued);
+    final selectedCount = widget.library.selected.length;
 
     return Scaffold(
       appBar: AppBar(title: const Text('ClipKit — Convert')),
       body: Padding(
         padding: const EdgeInsets.all(16),
-        child: Column(
+        child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _buildOptionsRow(),
-            const SizedBox(height: 8),
-            OutputFolderPicker(
-              outputDir: _outputDir,
-              onChanged: (path) => setState(() => _outputDir = path),
+            SizedBox(
+              width: 280,
+              child: MediaLibraryPanel(library: widget.library),
             ),
-            const SizedBox(height: 16),
-            SkippedFilesList(
-              skippedFiles: _skippedFiles,
-              onClear: () => setState(_skippedFiles.clear),
-            ),
+            const VerticalDivider(width: 32),
             Expanded(
-              child: DragDropZone(
-                onFilesDropped: _handleFilesDropped,
-                child: _buildQueueArea(),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                if (_queue.hasFinishedJobs) ...[
-                  OutlinedButton(
-                    onPressed: _queue.clearFinished,
-                    child: const Text('Clear finished'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _buildOptionsRow(),
+                  const SizedBox(height: 8),
+                  OutputFolderPicker(
+                    outputDir: _outputDir,
+                    onChanged: (path) => setState(() => _outputDir = path),
                   ),
-                  const SizedBox(width: 8),
-                ],
-                Expanded(
-                  child: FilledButton(
-                    onPressed: (!_queue.isRunning && hasQueuedJobs)
-                        ? _queue.start
+                  const SizedBox(height: 8),
+                  SkippedFilesList(
+                    skippedFiles: _skippedFiles,
+                    onClear: () => setState(_skippedFiles.clear),
+                  ),
+                  FilledButton.tonal(
+                    onPressed: (selectedCount > 0 && !_isAddingFiles)
+                        ? _addSelectedToQueue
                         : null,
-                    child: Text(_queue.isRunning ? 'Converting…' : 'Start'),
+                    child: Text(
+                      _isAddingFiles
+                          ? 'Adding…'
+                          : 'Add $selectedCount to queue',
+                    ),
                   ),
-                ),
-              ],
+                  const Divider(height: 24),
+                  Expanded(child: _buildQueueArea()),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      if (widget.queue.hasFinishedJobs) ...[
+                        OutlinedButton(
+                          onPressed: widget.queue.clearFinished,
+                          child: const Text('Clear finished'),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: (!widget.queue.isRunning && hasQueuedJobs)
+                              ? widget.queue.start
+                              : null,
+                          child: Text(
+                            widget.queue.isRunning ? 'Converting…' : 'Start',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -116,7 +145,8 @@ class _ConvertScreenState extends State<ConvertScreen> {
   }
 
   Widget _buildOptionsRow() {
-    return Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         DropdownButton<ConvertTarget>(
           value: _target,
@@ -125,7 +155,6 @@ class _ConvertScreenState extends State<ConvertScreen> {
               .toList(),
           onChanged: (t) => setState(() => _target = t!),
         ),
-        const SizedBox(width: 16),
         if (!_target.isAudioOnly)
           Row(
             children: [
@@ -133,7 +162,12 @@ class _ConvertScreenState extends State<ConvertScreen> {
                 value: _losslessIfPossible,
                 onChanged: (v) => setState(() => _losslessIfPossible = v!),
               ),
-              const Text('Lossless when possible'),
+              const Flexible(
+                child: Text(
+                  'Lossless when possible',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ],
           ),
       ],
@@ -141,10 +175,10 @@ class _ConvertScreenState extends State<ConvertScreen> {
   }
 
   Widget _buildQueueArea() {
-    if (_queue.jobs.isEmpty) {
+    if (widget.queue.jobs.isEmpty) {
       return Center(
         child: Text(
-          _isAddingFiles ? 'Reading file info…' : 'Drag & drop files here',
+          'Nothing queued yet',
           style: Theme.of(context).textTheme.titleMedium,
         ),
       );
@@ -152,15 +186,15 @@ class _ConvertScreenState extends State<ConvertScreen> {
 
     return ReorderableListView.builder(
       buildDefaultDragHandles: false,
-      onReorderItem: _queue.reorder,
-      itemCount: _queue.jobs.length,
+      onReorderItem: widget.queue.reorder,
+      itemCount: widget.queue.jobs.length,
       itemBuilder: (context, index) {
-        final job = _queue.jobs[index];
+        final job = widget.queue.jobs[index];
         return JobListTile(
           key: ValueKey(job.id),
           job: job,
           index: index,
-          onCancel: () => _queue.cancelJob(job),
+          onCancel: () => widget.queue.cancelJob(job),
         );
       },
     );

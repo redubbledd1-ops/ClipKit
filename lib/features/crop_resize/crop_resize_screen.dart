@@ -1,26 +1,34 @@
 import 'package:flutter/material.dart';
 
+import '../../core/library/media_library.dart';
 import '../../core/models/crop_preset.dart';
 import '../../core/models/job_status.dart';
 import '../../core/models/skipped_file.dart';
 import '../../core/queue/job_queue.dart';
-import '../shared/drag_drop_zone.dart';
 import '../shared/job_list_tile.dart';
+import '../shared/media_library_panel.dart';
 import '../shared/output_folder_picker.dart';
 import '../shared/skipped_files_list.dart';
 import 'crop_resize_controller.dart';
 
 /// Crop/Resize tool: aspect-ratio crop presets (or custom x/y/w/h) plus
 /// an optional target width/height. No visual overlay yet — numbers only.
+/// Works off the shared file library.
 class CropResizeScreen extends StatefulWidget {
-  const CropResizeScreen({super.key});
+  final MediaLibrary library;
+  final JobQueue queue;
+
+  const CropResizeScreen({
+    super.key,
+    required this.library,
+    required this.queue,
+  });
 
   @override
   State<CropResizeScreen> createState() => _CropResizeScreenState();
 }
 
 class _CropResizeScreenState extends State<CropResizeScreen> {
-  final _queue = JobQueue();
   final _controller = CropResizeController();
 
   final _cropXController = TextEditingController(text: '0');
@@ -39,12 +47,14 @@ class _CropResizeScreenState extends State<CropResizeScreen> {
   @override
   void initState() {
     super.initState();
-    _queue.addListener(_onQueueChanged);
+    widget.library.addListener(_onChanged);
+    widget.queue.addListener(_onChanged);
   }
 
   @override
   void dispose() {
-    _queue.removeListener(_onQueueChanged);
+    widget.library.removeListener(_onChanged);
+    widget.queue.removeListener(_onChanged);
     for (final c in [
       _cropXController,
       _cropYController,
@@ -58,9 +68,12 @@ class _CropResizeScreenState extends State<CropResizeScreen> {
     super.dispose();
   }
 
-  void _onQueueChanged() => setState(() {});
+  void _onChanged() => setState(() {});
 
-  Future<void> _handleFilesDropped(List<String> paths) async {
+  Future<void> _addSelectedToQueue() async {
+    final selected = widget.library.selected.toList();
+    if (selected.isEmpty) return;
+
     setState(() => _isAddingFiles = true);
 
     final customCrop = _cropPreset == CropPreset.custom
@@ -76,7 +89,7 @@ class _CropResizeScreenState extends State<CropResizeScreen> {
     final resizeHeight =
         _resizeEnabled ? int.tryParse(_resizeHController.text) : null;
 
-    for (final path in paths) {
+    for (final path in selected) {
       try {
         final job = await _controller.buildJob(
           inputPath: path,
@@ -86,7 +99,7 @@ class _CropResizeScreenState extends State<CropResizeScreen> {
           resizeHeight: resizeHeight,
           outputDir: _outputDir,
         );
-        _queue.addJob(job);
+        widget.queue.addJob(job);
       } catch (e) {
         _skippedFiles.add(SkippedFile(path: path, reason: e.toString()));
       }
@@ -97,57 +110,78 @@ class _CropResizeScreenState extends State<CropResizeScreen> {
   @override
   Widget build(BuildContext context) {
     final hasQueuedJobs =
-        _queue.jobs.any((j) => j.status == JobStatus.queued);
+        widget.queue.jobs.any((j) => j.status == JobStatus.queued);
+    final selectedCount = widget.library.selected.length;
 
     return Scaffold(
       appBar: AppBar(title: const Text('ClipKit — Crop / Resize')),
       body: Padding(
         padding: const EdgeInsets.all(16),
-        child: Column(
+        child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _buildCropRow(),
-            if (_cropPreset == CropPreset.custom) ...[
-              const SizedBox(height: 8),
-              _buildCustomCropFields(),
-            ],
-            const SizedBox(height: 8),
-            _buildResizeRow(),
-            const SizedBox(height: 8),
-            OutputFolderPicker(
-              outputDir: _outputDir,
-              onChanged: (path) => setState(() => _outputDir = path),
+            SizedBox(
+              width: 280,
+              child: MediaLibraryPanel(library: widget.library),
             ),
-            const SizedBox(height: 16),
-            SkippedFilesList(
-              skippedFiles: _skippedFiles,
-              onClear: () => setState(_skippedFiles.clear),
-            ),
+            const VerticalDivider(width: 32),
             Expanded(
-              child: DragDropZone(
-                onFilesDropped: _handleFilesDropped,
-                child: _buildQueueArea(),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                if (_queue.hasFinishedJobs) ...[
-                  OutlinedButton(
-                    onPressed: _queue.clearFinished,
-                    child: const Text('Clear finished'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _buildCropRow(),
+                  if (_cropPreset == CropPreset.custom) ...[
+                    const SizedBox(height: 8),
+                    _buildCustomCropFields(),
+                  ],
+                  const SizedBox(height: 8),
+                  _buildResizeRow(),
+                  const SizedBox(height: 8),
+                  OutputFolderPicker(
+                    outputDir: _outputDir,
+                    onChanged: (path) => setState(() => _outputDir = path),
                   ),
-                  const SizedBox(width: 8),
-                ],
-                Expanded(
-                  child: FilledButton(
-                    onPressed: (!_queue.isRunning && hasQueuedJobs)
-                        ? _queue.start
+                  const SizedBox(height: 8),
+                  SkippedFilesList(
+                    skippedFiles: _skippedFiles,
+                    onClear: () => setState(_skippedFiles.clear),
+                  ),
+                  FilledButton.tonal(
+                    onPressed: (selectedCount > 0 && !_isAddingFiles)
+                        ? _addSelectedToQueue
                         : null,
-                    child: Text(_queue.isRunning ? 'Processing…' : 'Start'),
+                    child: Text(
+                      _isAddingFiles
+                          ? 'Adding…'
+                          : 'Add $selectedCount to queue',
+                    ),
                   ),
-                ),
-              ],
+                  const Divider(height: 24),
+                  Expanded(child: _buildQueueArea()),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      if (widget.queue.hasFinishedJobs) ...[
+                        OutlinedButton(
+                          onPressed: widget.queue.clearFinished,
+                          child: const Text('Clear finished'),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: (!widget.queue.isRunning && hasQueuedJobs)
+                              ? widget.queue.start
+                              : null,
+                          child: Text(
+                            widget.queue.isRunning ? 'Processing…' : 'Start',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -172,30 +206,35 @@ class _CropResizeScreenState extends State<CropResizeScreen> {
   }
 
   Widget _buildCustomCropFields() {
-    return Row(
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
       children: [
         _numberField('X', _cropXController),
-        const SizedBox(width: 8),
         _numberField('Y', _cropYController),
-        const SizedBox(width: 8),
         _numberField('Width', _cropWController),
-        const SizedBox(width: 8),
         _numberField('Height', _cropHController),
       ],
     );
   }
 
   Widget _buildResizeRow() {
-    return Row(
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 8,
       children: [
-        Checkbox(
-          value: _resizeEnabled,
-          onChanged: (v) => setState(() => _resizeEnabled = v!),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Checkbox(
+              value: _resizeEnabled,
+              onChanged: (v) => setState(() => _resizeEnabled = v!),
+            ),
+            const Text('Resize to: '),
+          ],
         ),
-        const Text('Resize to: '),
-        const SizedBox(width: 8),
         _numberField('Width', _resizeWController, enabled: _resizeEnabled),
-        const SizedBox(width: 8),
         _numberField('Height', _resizeHController, enabled: _resizeEnabled),
       ],
     );
@@ -218,10 +257,10 @@ class _CropResizeScreenState extends State<CropResizeScreen> {
   }
 
   Widget _buildQueueArea() {
-    if (_queue.jobs.isEmpty) {
+    if (widget.queue.jobs.isEmpty) {
       return Center(
         child: Text(
-          _isAddingFiles ? 'Reading file info…' : 'Drag & drop files here',
+          'Nothing queued yet',
           style: Theme.of(context).textTheme.titleMedium,
         ),
       );
@@ -229,15 +268,15 @@ class _CropResizeScreenState extends State<CropResizeScreen> {
 
     return ReorderableListView.builder(
       buildDefaultDragHandles: false,
-      onReorderItem: _queue.reorder,
-      itemCount: _queue.jobs.length,
+      onReorderItem: widget.queue.reorder,
+      itemCount: widget.queue.jobs.length,
       itemBuilder: (context, index) {
-        final job = _queue.jobs[index];
+        final job = widget.queue.jobs[index];
         return JobListTile(
           key: ValueKey(job.id),
           job: job,
           index: index,
-          onCancel: () => _queue.cancelJob(job),
+          onCancel: () => widget.queue.cancelJob(job),
         );
       },
     );

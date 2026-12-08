@@ -1,11 +1,19 @@
 import 'package:flutter/material.dart';
 
+import '../../core/library/media_library.dart';
+import '../../core/queue/job_queue.dart';
 import '../compress/compress_screen.dart';
 import '../convert/convert_screen.dart';
 import '../crop_resize/crop_resize_screen.dart';
 import '../merge/merge_screen.dart';
 
 /// One window, a few tools: a side rail switches between them.
+///
+/// Convert/Compress/Crop share one file library and one job queue, so a
+/// file dropped once can be queued through more than one of them without
+/// dropping it again, and all their jobs run through a single Start.
+/// Merge stays on its own queue -- it merges an ordered set into one
+/// output, which doesn't fit "apply an action to a file" the same way.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
@@ -16,15 +24,18 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _selectedIndex = 0;
 
-  static const _screens = [
-    ConvertScreen(),
-    CompressScreen(),
-    CropResizeScreen(),
-    MergeScreen(),
-  ];
+  final _library = MediaLibrary();
+  final _queue = JobQueue();
 
   @override
   Widget build(BuildContext context) {
+    final screens = [
+      ConvertScreen(library: _library, queue: _queue),
+      CompressScreen(library: _library, queue: _queue),
+      CropResizeScreen(library: _library, queue: _queue),
+      const MergeScreen(),
+    ];
+
     return Scaffold(
       body: Row(
         children: [
@@ -53,12 +64,11 @@ class _HomeShellState extends State<HomeShell> {
           ),
           const VerticalDivider(width: 1),
           Expanded(
-            // IndexedStack keeps every screen's State alive (and with it
-            // each tool's own job queue) when switching tabs, instead of
-            // disposing and recreating it.
+            // IndexedStack keeps every screen's State alive when
+            // switching tabs, instead of disposing and recreating it.
             child: IndexedStack(
               index: _selectedIndex,
-              children: _screens,
+              children: screens,
             ),
           ),
         ],
