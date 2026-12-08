@@ -46,7 +46,15 @@ class _HomeShellState extends State<HomeShell> {
             ],
           ),
           const VerticalDivider(width: 1),
-          Expanded(child: _screens[_selectedIndex]),
+          Expanded(
+            // IndexedStack keeps every screen's State alive (and with it
+            // each tool's own job queue) when switching tabs, instead of
+            // disposing and recreating it.
+            child: IndexedStack(
+              index: _selectedIndex,
+              children: _screens,
+            ),
+          ),
         ],
       ),
     );
