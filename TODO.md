@@ -3,9 +3,9 @@
 ## v1 scope — remaining
 - [x] Merge tool: list-based reorder, concat demuxer (same codec, lossless)
       vs concat filter + scale/pad (different codecs)
-- [ ] ffmpeg/ffprobe distribution: bundle next to clipkit.exe for release
-      builds (dev auto-detects `ffmpeg-*/bin/` next to the project, see
-      `FfmpegPaths`)
+- [x] ffmpeg/ffprobe distribution: `tool\bundle_release.ps1` builds
+      release mode and copies ffmpeg.exe/ffprobe.exe next to clipkit.exe;
+      verified the release exe finds them (no dev fallback needed)
 - [ ] Drag & drop of folders, not just individual files (desktop_drop
       currently only hands us file paths)
 - [x] Real end-to-end test with a C:\Heavy file (dvvideo .avi): confirmed
