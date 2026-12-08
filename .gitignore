@@ -1,5 +1,6 @@
 # Local ffmpeg/ffprobe build (dev convenience, see FfmpegPaths), never bundled via git
 /ffmpeg-*/
+/run.bat
 
 # Miscellaneous
 *.class
