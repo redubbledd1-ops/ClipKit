@@ -31,6 +31,20 @@ class JobQueue extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Drops every job in a terminal state (done/error/cancelled), keeping
+  /// queued and running jobs untouched.
+  void clearFinished() {
+    _jobs.removeWhere((j) => j.status == JobStatus.done ||
+        j.status == JobStatus.error ||
+        j.status == JobStatus.cancelled);
+    notifyListeners();
+  }
+
+  bool get hasFinishedJobs => _jobs.any((j) =>
+      j.status == JobStatus.done ||
+      j.status == JobStatus.error ||
+      j.status == JobStatus.cancelled);
+
   /// Runs all queued jobs sequentially. Safe to call again after it
   /// finishes to pick up newly added jobs.
   Future<void> start() async {

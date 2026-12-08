@@ -86,10 +86,24 @@ class _ConvertScreenState extends State<ConvertScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            FilledButton(
-              onPressed:
-                  (!_queue.isRunning && hasQueuedJobs) ? _queue.start : null,
-              child: Text(_queue.isRunning ? 'Converting…' : 'Start'),
+            Row(
+              children: [
+                if (_queue.hasFinishedJobs) ...[
+                  OutlinedButton(
+                    onPressed: _queue.clearFinished,
+                    child: const Text('Clear finished'),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                Expanded(
+                  child: FilledButton(
+                    onPressed: (!_queue.isRunning && hasQueuedJobs)
+                        ? _queue.start
+                        : null,
+                    child: Text(_queue.isRunning ? 'Converting…' : 'Start'),
+                  ),
+                ),
+              ],
             ),
           ],
         ),

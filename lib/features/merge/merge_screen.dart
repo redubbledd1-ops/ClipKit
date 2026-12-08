@@ -136,10 +136,24 @@ class _MergeScreenState extends State<MergeScreen> {
                     ),
             ),
             const SizedBox(height: 8),
-            FilledButton(
-              onPressed:
-                  (!_queue.isRunning && hasQueuedJobs) ? _queue.start : null,
-              child: Text(_queue.isRunning ? 'Merging…' : 'Start'),
+            Row(
+              children: [
+                if (_queue.hasFinishedJobs) ...[
+                  OutlinedButton(
+                    onPressed: _queue.clearFinished,
+                    child: const Text('Clear finished'),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                Expanded(
+                  child: FilledButton(
+                    onPressed: (!_queue.isRunning && hasQueuedJobs)
+                        ? _queue.start
+                        : null,
+                    child: Text(_queue.isRunning ? 'Merging…' : 'Start'),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
