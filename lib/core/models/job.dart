@@ -7,6 +7,7 @@ class Job {
   final String inputPath;
   final String outputPath;
   final List<String> ffmpegArgs;
+  final Duration totalDuration; // from ffprobe, used to turn out_time into %
 
   JobStatus status;
   double progress; // 0.0 - 1.0
@@ -18,6 +19,7 @@ class Job {
     required this.inputPath,
     required this.outputPath,
     required this.ffmpegArgs,
+    this.totalDuration = Duration.zero,
     this.status = JobStatus.queued,
     this.progress = 0.0,
     this.errorMessage,

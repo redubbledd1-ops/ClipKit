@@ -57,9 +57,11 @@ class JobQueue extends ChangeNotifier {
       _currentRun = run;
 
       run.progress.listen((update) {
-        // Duration-based progress needs the job's known media duration;
-        // callers that build the Job should stash it (e.g. via `note`
-        // or a dedicated field) if they want an accurate percentage.
+        if (job.totalDuration > Duration.zero) {
+          job.progress = (update.outTime.inMilliseconds /
+                  job.totalDuration.inMilliseconds)
+              .clamp(0.0, 1.0);
+        }
         notifyListeners();
       });
 

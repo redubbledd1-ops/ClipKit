@@ -6,7 +6,7 @@ void main() {
   testWidgets('App shows the convert screen on launch', (tester) async {
     await tester.pumpWidget(const ClipKitApp());
 
-    expect(find.text('ClipKit'), findsOneWidget);
-    expect(find.text('Drag & drop files here to convert'), findsOneWidget);
+    expect(find.text('ClipKit — Convert'), findsOneWidget);
+    expect(find.text('Drag & drop files here'), findsOneWidget);
   });
 }
