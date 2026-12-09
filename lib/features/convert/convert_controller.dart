@@ -27,7 +27,7 @@ class ConvertController {
 
     final (args, note) = target.isAudioOnly
         ? _buildAudioArgs(inputPath, outputPath, target)
-        : _buildVideoArgs(inputPath, outputPath, info, losslessIfPossible);
+        : _buildVideoArgs(inputPath, outputPath, info, losslessIfPossible, target);
 
     return Job(
       id: '${DateTime.now().microsecondsSinceEpoch}_${p.basename(inputPath)}',
@@ -70,12 +70,14 @@ class ConvertController {
     String outputPath,
     MediaInfo info,
     bool losslessIfPossible,
+    ConvertTarget target,
   ) {
+    final compat = _containerCompat(target);
     final videoOk = info.videoCodec != null &&
-        mp4CopyableVideoCodecs.contains(info.videoCodec);
+        compat.videoCodecs.contains(info.videoCodec);
     final audioOk = !info.hasAudio ||
         (info.audioCodec != null &&
-            mp4CopyableAudioCodecs.contains(info.audioCodec));
+            compat.audioCodecs.contains(info.audioCodec));
 
     if (losslessIfPossible && videoOk && audioOk) {
       return ([
@@ -87,20 +89,80 @@ class ConvertController {
 
     String? note;
     if (losslessIfPossible) {
-      note = 'Re-encoding: ${info.videoCodec ?? "codec"} can\'t be remuxed '
-          'into MP4, so falling back to H.264/AAC.';
+      note = 'Re-encoding: ${info.videoCodec ?? "codec"} isn\'t compatible '
+          'with ${target.label}, so falling back to ${compat.fallbackLabel}.';
     }
 
     return ([
       '-i', inputPath,
-      '-c:v', 'libx264',
-      '-crf', '18',
-      '-pix_fmt', 'yuv420p',
-      '-c:a', 'aac',
-      '-b:a', '192k',
+      ...compat.fallbackArgs,
       outputPath,
     ], note);
   }
+
+  /// Which codecs can be copied straight into each container without
+  /// re-encoding, and what to re-encode to when they can't be.
+  _ContainerCompat _containerCompat(ConvertTarget target) => switch (target) {
+        ConvertTarget.mp4 ||
+        ConvertTarget.mov =>
+          _ContainerCompat(
+            videoCodecs: mp4CopyableVideoCodecs,
+            audioCodecs: mp4CopyableAudioCodecs,
+            fallbackArgs: const [
+              '-c:v', 'libx264',
+              '-crf', '18',
+              '-pix_fmt', 'yuv420p',
+              '-c:a', 'aac',
+              '-b:a', '192k',
+            ],
+            fallbackLabel: 'H.264/AAC',
+          ),
+        ConvertTarget.mkv => _ContainerCompat(
+            // MKV is a flexible container that also happily holds the
+            // common open codecs, on top of everything MP4 can.
+            videoCodecs: {...mp4CopyableVideoCodecs, 'vp8', 'vp9'},
+            audioCodecs: {...mp4CopyableAudioCodecs, 'opus', 'vorbis', 'flac'},
+            fallbackArgs: const [
+              '-c:v', 'libx264',
+              '-crf', '18',
+              '-pix_fmt', 'yuv420p',
+              '-c:a', 'aac',
+              '-b:a', '192k',
+            ],
+            fallbackLabel: 'H.264/AAC',
+          ),
+        ConvertTarget.webm => _ContainerCompat(
+            videoCodecs: const {'vp8', 'vp9', 'av1'},
+            audioCodecs: const {'opus', 'vorbis'},
+            fallbackArgs: const [
+              '-c:v', 'libvpx-vp9',
+              '-crf', '32',
+              '-b:v', '0',
+              // libvpx-vp9's default speed is impractically slow for a
+              // desktop batch tool (easily 10x+ longer than the clip
+              // itself); realtime deadline trades some quality for an
+              // encode that finishes in a reasonable time.
+              '-deadline', 'realtime',
+              '-cpu-used', '5',
+              '-row-mt', '1',
+              '-c:a', 'libopus',
+              '-b:a', '128k',
+            ],
+            fallbackLabel: 'VP9/Opus',
+          ),
+        ConvertTarget.avi => _ContainerCompat(
+            videoCodecs: const {'mpeg4', 'msmpeg4v3', 'mjpeg'},
+            audioCodecs: const {'mp3', 'ac3', 'pcm_s16le'},
+            fallbackArgs: const [
+              '-c:v', 'mpeg4',
+              '-q:v', '4',
+              '-c:a', 'libmp3lame',
+              '-b:a', '192k',
+            ],
+            fallbackLabel: 'MPEG-4/MP3',
+          ),
+        _ => throw StateError('${target.name} is not a video target'),
+      };
 
   (List<String>, String?) _buildAudioArgs(
     String inputPath,
@@ -112,7 +174,7 @@ class ConvertController {
       ConvertTarget.aac => ['-c:a', 'aac', '-b:a', '192k'],
       ConvertTarget.wav => ['-c:a', 'pcm_s16le'],
       ConvertTarget.flac => ['-c:a', 'flac'],
-      ConvertTarget.mp4 => throw StateError('mp4 is not audio-only'),
+      _ => throw StateError('${target.name} is not audio-only'),
     };
 
     return ([
@@ -139,4 +201,18 @@ class ConvertController {
     }
     return outputPath;
   }
+}
+
+class _ContainerCompat {
+  final Set<String> videoCodecs;
+  final Set<String> audioCodecs;
+  final List<String> fallbackArgs;
+  final String fallbackLabel;
+
+  const _ContainerCompat({
+    required this.videoCodecs,
+    required this.audioCodecs,
+    required this.fallbackArgs,
+    required this.fallbackLabel,
+  });
 }
