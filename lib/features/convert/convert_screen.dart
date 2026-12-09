@@ -25,6 +25,7 @@ class ConvertScreen extends StatefulWidget {
 class _ConvertScreenState extends State<ConvertScreen> {
   final _controller = ConvertController();
 
+  bool _convertEnabled = false;
   ConvertTarget _target = ConvertTarget.mp4;
   bool _losslessIfPossible = true;
   String? _outputDir;
@@ -54,12 +55,17 @@ class _ConvertScreenState extends State<ConvertScreen> {
     setState(() => _isAddingFiles = true);
     for (final path in selected) {
       try {
-        final job = await _controller.buildJob(
-          inputPath: path,
-          target: _target,
-          losslessIfPossible: _losslessIfPossible,
-          outputDir: _outputDir,
-        );
+        final job = _convertEnabled
+            ? await _controller.buildJob(
+                inputPath: path,
+                target: _target,
+                losslessIfPossible: _losslessIfPossible,
+                outputDir: _outputDir,
+              )
+            : await _controller.buildPassthroughJob(
+                inputPath: path,
+                outputDir: _outputDir,
+              );
         widget.queue.addJob(job);
       } catch (e) {
         _skippedFiles.add(SkippedFile(path: path, reason: e.toString()));
@@ -148,28 +154,53 @@ class _ConvertScreenState extends State<ConvertScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        DropdownButton<ConvertTarget>(
-          value: _target,
-          items: ConvertTarget.values
-              .map((t) => DropdownMenuItem(value: t, child: Text(t.label)))
-              .toList(),
-          onChanged: (t) => setState(() => _target = t!),
+        Row(
+          children: [
+            Checkbox(
+              value: _convertEnabled,
+              onChanged: (v) => setState(() => _convertEnabled = v!),
+            ),
+            const Flexible(
+              child: Text(
+                'Convert to a different format',
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
         ),
-        if (!_target.isAudioOnly)
-          Row(
-            children: [
-              Checkbox(
-                value: _losslessIfPossible,
-                onChanged: (v) => setState(() => _losslessIfPossible = v!),
-              ),
-              const Flexible(
-                child: Text(
-                  'Lossless when possible',
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
+        if (!_convertEnabled)
+          Padding(
+            padding: const EdgeInsets.only(left: 8, bottom: 8),
+            child: Text(
+              'Off: files keep their own format. Just compress/crop them '
+              'elsewhere without changing the file type.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          )
+        else ...[
+          DropdownButton<ConvertTarget>(
+            value: _target,
+            items: ConvertTarget.values
+                .map((t) => DropdownMenuItem(value: t, child: Text(t.label)))
+                .toList(),
+            onChanged: (t) => setState(() => _target = t!),
           ),
+          if (!_target.isAudioOnly)
+            Row(
+              children: [
+                Checkbox(
+                  value: _losslessIfPossible,
+                  onChanged: (v) => setState(() => _losslessIfPossible = v!),
+                ),
+                const Flexible(
+                  child: Text(
+                    'Lossless when possible',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+        ],
       ],
     );
   }

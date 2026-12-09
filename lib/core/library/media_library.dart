@@ -11,9 +11,14 @@ class MediaLibrary extends ChangeNotifier {
   List<String> get files => List.unmodifiable(_files);
   Set<String> get selected => Set.unmodifiable(_selected);
 
+  /// New files are selected by default, so a plain drag & drop is ready to
+  /// queue right away; already-known files keep whatever selection they had.
   void addFiles(List<String> paths) {
     for (final path in paths) {
-      if (!_files.contains(path)) _files.add(path);
+      if (!_files.contains(path)) {
+        _files.add(path);
+        _selected.add(path);
+      }
     }
     notifyListeners();
   }

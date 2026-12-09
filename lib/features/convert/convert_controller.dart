@@ -38,6 +38,32 @@ class ConvertController {
     );
   }
 
+  /// Used when "convert to a different format" is off: keeps the file's
+  /// own container/codec (a straight stream copy), just like adding it to
+  /// Compress or Crop without touching the format.
+  Future<Job> buildPassthroughJob({
+    required String inputPath,
+    String? outputDir,
+  }) async {
+    final info = await _ffprobeService.probe(inputPath);
+    final ext = p.extension(inputPath);
+    final dir = outputDir ?? p.dirname(inputPath);
+    final baseName = p.basenameWithoutExtension(inputPath);
+    var outputPath = p.join(dir, '$baseName$ext');
+    if (p.equals(outputPath, inputPath)) {
+      outputPath = p.join(dir, '${baseName}_clipkit$ext');
+    }
+
+    return Job(
+      id: '${DateTime.now().microsecondsSinceEpoch}_${p.basename(inputPath)}',
+      inputPath: inputPath,
+      outputPath: outputPath,
+      ffmpegArgs: ['-i', inputPath, '-c', 'copy', outputPath],
+      totalDuration: info.duration,
+      note: null,
+    );
+  }
+
   (List<String>, String?) _buildVideoArgs(
     String inputPath,
     String outputPath,
