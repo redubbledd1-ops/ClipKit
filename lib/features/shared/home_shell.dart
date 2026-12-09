@@ -6,16 +6,17 @@ import '../compress/compress_screen.dart';
 import '../convert/convert_screen.dart';
 import '../crop_resize/crop_resize_screen.dart';
 import '../merge/merge_screen.dart';
+import '../trim/trim_screen.dart';
 
 /// One window, a few tools: a side rail switches between them.
 ///
-/// Convert/Compress/Crop share one file library and one job queue, so a
-/// file dropped once can be queued through more than one of them without
-/// dropping it again, and all their jobs run through a single Start.
-/// Merge shares the same library (it can pull in the current selection,
-/// off by default) but keeps its own queue -- it merges an ordered set
-/// into one output, which doesn't fit "apply an action to a file" the
-/// same way as the other three.
+/// Convert/Compress/Crop/Trim share one file library and one job queue,
+/// so a file dropped once can be queued through more than one of them
+/// without dropping it again, and all their jobs run through a single
+/// Start. Merge shares the same library (it can pull in the current
+/// selection, off by default) but keeps its own queue -- it merges an
+/// ordered set into one output, which doesn't fit "apply an action to a
+/// file" the same way as the other four.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
@@ -35,6 +36,7 @@ class _HomeShellState extends State<HomeShell> {
       ConvertScreen(library: _library, queue: _queue),
       CompressScreen(library: _library, queue: _queue),
       CropResizeScreen(library: _library, queue: _queue),
+      TrimScreen(library: _library, queue: _queue),
       MergeScreen(library: _library),
     ];
 
@@ -57,6 +59,10 @@ class _HomeShellState extends State<HomeShell> {
               NavigationRailDestination(
                 icon: Icon(Icons.crop),
                 label: Text('Crop'),
+              ),
+              NavigationRailDestination(
+                icon: Icon(Icons.content_cut),
+                label: Text('Trim'),
               ),
               NavigationRailDestination(
                 icon: Icon(Icons.merge_type),
