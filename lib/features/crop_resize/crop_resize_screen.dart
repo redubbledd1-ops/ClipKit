@@ -211,8 +211,11 @@ class _CropResizeScreenState extends State<CropResizeScreen> {
           outputDir: _outputDir,
         );
         widget.queue.addJob(job);
+        if (mounted) setState(() {});
       } catch (e) {
-        _skippedFiles.add(SkippedFile(path: path, reason: e.toString()));
+        if (mounted) {
+          setState(() => _skippedFiles.add(SkippedFile(path: path, reason: e.toString())));
+        }
       }
     }
     if (mounted) setState(() => _isAddingFiles = false);

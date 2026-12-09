@@ -32,11 +32,12 @@ class MergeTimeline extends StatefulWidget {
 }
 
 class _MergeTimelineState extends State<MergeTimeline> {
-  static const _minPxPerSec = 1.0;
+  static const _minPxPerSec = 0.2;
   static const _maxPxPerSec = 200.0;
-  static const _minBlockWidth = 72.0;
-  static const _blockGap = 4.0;
-  static const _blockHeight = 108.0;
+  static const _minBlockWidth = 40.0;
+  static const _maxBlockWidth = 96.0;
+  static const _blockGap = 3.0;
+  static const _blockHeight = 60.0;
   static const _fallbackDuration = Duration(seconds: 5);
 
   final _scrollController = ScrollController();
@@ -65,6 +66,27 @@ class _MergeTimelineState extends State<MergeTimeline> {
     return pxPerSec.clamp(_minPxPerSec, _maxPxPerSec);
   }
 
+  double _blockWidthFor(String path, double pixelsPerSecond) {
+    final duration = widget.durations[path] ?? _fallbackDuration;
+    return (duration.inMilliseconds / 1000 * pixelsPerSecond)
+        .clamp(_minBlockWidth, _maxBlockWidth);
+  }
+
+  /// How much consecutive blocks should overlap (lay partly on top of
+  /// each other) so every clip stays a readable size instead of
+  /// shrinking into an unreadable sliver once there are many of them.
+  /// Always leaves at least a third of a block visible.
+  double _overlapFor(double availableWidth, List<double> widths) {
+    if (widths.length < 2) return 0;
+    final natural =
+        widths.fold(0.0, (sum, w) => sum + w) + _blockGap * 2 * widths.length;
+    if (natural <= availableWidth) return 0;
+    final excess = natural - availableWidth;
+    final perGap = excess / (widths.length - 1);
+    final smallest = widths.reduce((a, b) => a < b ? a : b);
+    return perGap.clamp(0, smallest * 0.65);
+  }
+
   void _zoom(double factor, double availableWidth) {
     setState(() {
       final current =
@@ -87,6 +109,10 @@ class _MergeTimelineState extends State<MergeTimeline> {
       builder: (context, constraints) {
         final pixelsPerSecond = _manualPixelsPerSecond ??
             _autoFitPixelsPerSecond(constraints.maxWidth);
+        final widths = widget.paths
+            .map((path) => _blockWidthFor(path, pixelsPerSecond))
+            .toList();
+        final overlap = _overlapFor(constraints.maxWidth, widths);
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -137,14 +163,14 @@ class _MergeTimelineState extends State<MergeTimeline> {
                     final path = widget.paths[index];
                     final duration =
                         widget.durations[path] ?? _fallbackDuration;
-                    final width =
-                        (duration.inMilliseconds / 1000 * pixelsPerSecond)
-                            .clamp(_minBlockWidth, 4000.0);
+                    final width = widths[index];
 
                     return Padding(
                       key: ValueKey('$path#$index'),
-                      padding:
-                          const EdgeInsets.symmetric(horizontal: _blockGap),
+                      padding: EdgeInsets.only(
+                        left: index == 0 ? _blockGap : _blockGap - overlap,
+                        right: _blockGap,
+                      ),
                       child: SizedBox(
                         width: width,
                         child: _buildBlock(context, index, path, duration),
@@ -168,62 +194,51 @@ class _MergeTimelineState extends State<MergeTimeline> {
   ) {
     final thumbnail = widget.thumbnails[path];
 
-    return Card(
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (thumbnail != null)
-            Image.file(thumbnail, fit: BoxFit.cover)
-          else
-            Container(color: Theme.of(context).colorScheme.surfaceContainerHighest),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.black.withValues(alpha: 0),
-                    Colors.black.withValues(alpha: 0.75),
-                  ],
+    return Tooltip(
+      message: '${index + 1}. ${p.basename(path)} (${_formatDuration(duration)})',
+      child: Card(
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (thumbnail != null)
+              Image.file(thumbnail, fit: BoxFit.cover)
+            else
+              Container(
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest),
+            Positioned(
+              left: 2,
+              bottom: 2,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                decoration: BoxDecoration(
+                  color: Colors.black54,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+                child: Text(
+                  '${index + 1}',
+                  style: const TextStyle(color: Colors.white, fontSize: 10),
                 ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    '${index + 1}. ${p.basename(path)}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white, fontSize: 11),
-                  ),
-                  Text(
-                    _formatDuration(duration),
-                    style: const TextStyle(color: Colors.white70, fontSize: 10),
-                  ),
-                ],
+            ),
+            Positioned(
+              top: 0,
+              right: 0,
+              child: IconButton(
+                icon: const Icon(Icons.close, size: 14, color: Colors.white),
+                onPressed: () => widget.onRemove(index),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                visualDensity: VisualDensity.compact,
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.black54,
+                  minimumSize: const Size(18, 18),
+                ),
               ),
             ),
-          ),
-          Positioned(
-            top: 0,
-            right: 0,
-            child: IconButton(
-              icon: const Icon(Icons.close, size: 16, color: Colors.white),
-              onPressed: () => widget.onRemove(index),
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(),
-              visualDensity: VisualDensity.compact,
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
