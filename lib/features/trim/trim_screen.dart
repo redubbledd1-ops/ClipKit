@@ -411,6 +411,28 @@ class _TrimScreenState extends State<TrimScreen> {
     );
   }
 
+  /// How close (in screen pixels, not milliseconds) a dragged handle
+  /// needs to get to the playhead before it snaps there. Fixed in
+  /// pixels so the mouse always has to get visually close to the
+  /// playhead: zoomed out, each pixel covers more time, so this radius
+  /// covers more ms (an easy target that's still a small slice of a
+  /// long clip); zoomed in, it covers very little time (the millisecond
+  /// precision stays precise, not swallowed by a wide snap zone).
+  static const _snapRadiusPx = 10.0;
+
+  double _snapToPlayhead(double valueMs, int windowStart, int windowEnd,
+      double trackWidthPx) {
+    final playheadMs = _playerPosition.inMilliseconds;
+    if (playheadMs < windowStart || playheadMs > windowEnd) return valueMs;
+    if (trackWidthPx <= 0) return valueMs;
+
+    final msPerPixel = (windowEnd - windowStart) / trackWidthPx;
+    final snapRadiusMs = _snapRadiusPx * msPerPixel;
+    return (valueMs - playheadMs).abs() <= snapRadiusMs
+        ? playheadMs.toDouble()
+        : valueMs;
+  }
+
   Widget _buildRangeSlider(Duration? start, Duration? end) {
     final (windowStart, windowEnd) = _windowMs();
     final values = RangeValues(
@@ -424,21 +446,29 @@ class _TrimScreenState extends State<TrimScreen> {
           .clamp(windowStart.toDouble(), windowEnd.toDouble()),
     );
 
-    return RangeSlider(
-      min: windowStart.toDouble(),
-      max: windowEnd.toDouble(),
-      values: values,
-      labels: RangeLabels(
-        _formatDuration(Duration(milliseconds: values.start.round())),
-        _formatDuration(Duration(milliseconds: values.end.round())),
-      ),
-      onChanged: (v) {
-        setState(() {
-          _startController.text =
-              _formatDuration(Duration(milliseconds: v.start.round()));
-          _endController.text =
-              _formatDuration(Duration(milliseconds: v.end.round()));
-        });
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return RangeSlider(
+          min: windowStart.toDouble(),
+          max: windowEnd.toDouble(),
+          values: values,
+          labels: RangeLabels(
+            _formatDuration(Duration(milliseconds: values.start.round())),
+            _formatDuration(Duration(milliseconds: values.end.round())),
+          ),
+          onChanged: (v) {
+            final start = _snapToPlayhead(
+                v.start, windowStart, windowEnd, constraints.maxWidth);
+            final end = _snapToPlayhead(
+                v.end, windowStart, windowEnd, constraints.maxWidth);
+            setState(() {
+              _startController.text =
+                  _formatDuration(Duration(milliseconds: start.round()));
+              _endController.text =
+                  _formatDuration(Duration(milliseconds: end.round()));
+            });
+          },
+        );
       },
     );
   }
