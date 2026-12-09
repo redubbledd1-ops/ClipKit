@@ -1,9 +1,6 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 
 import '../../core/ffmpeg/ffprobe_service.dart';
-import '../../core/ffmpeg/thumbnail_service.dart';
 import '../../core/library/media_library.dart';
 import '../../core/models/job_status.dart';
 import '../../core/models/skipped_file.dart';
@@ -13,10 +10,15 @@ import '../shared/media_library_panel.dart';
 import '../shared/output_folder_picker.dart';
 import '../shared/skipped_files_list.dart';
 import 'trim_controller.dart';
+import 'trim_player.dart';
 
 /// Trim tool: cut a clip down to [start, end) with a plain stream copy
-/// (fast, no quality loss). The same start/end applies to every selected
-/// file, same as Crop's single rect. Works off the shared file library.
+/// (fast, no quality loss). Plays the actual file (video and audio) so
+/// the user can scrub to an exact moment by eye and ear, zoom into the
+/// timeline for millisecond precision, and grab the current playback
+/// position as the start or end point. The same start/end applies to
+/// every selected file, same as Crop's single rect. Works off the shared
+/// file library.
 class TrimScreen extends StatefulWidget {
   final MediaLibrary library;
   final JobQueue queue;
@@ -30,20 +32,25 @@ class TrimScreen extends StatefulWidget {
 class _TrimScreenState extends State<TrimScreen> {
   final _controller = TrimController();
   final _ffprobeService = FfprobeService();
-  final _thumbnailService = ThumbnailService();
+  final _playerController = TrimPlayerController();
 
-  final _startController = TextEditingController(text: '0:00');
-  final _endController = TextEditingController(text: '0:00');
+  final _startController = TextEditingController(text: '0:00.000');
+  final _endController = TextEditingController(text: '0:00.000');
 
   String? _outputDir;
   bool _isAddingFiles = false;
   final List<SkippedFile> _skippedFiles = [];
 
   String? _previewPath;
-  File? _previewThumbnail;
   Duration? _previewDuration;
+  Duration _playerPosition = Duration.zero;
+  bool _playerPlaying = false;
   bool _previewLoading = false;
   String? _previewError;
+
+  /// 1.0 = whole clip visible on the sliders; higher zooms into a window
+  /// centered on the current playback position.
+  double _zoom = 1.0;
 
   @override
   void initState() {
@@ -53,7 +60,7 @@ class _TrimScreenState extends State<TrimScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final path = _firstSelectedPath();
       if (path != null && mounted) {
-        _previewPath = path;
+        setState(() => _previewPath = path);
         _loadPreview(path);
       }
     });
@@ -78,25 +85,26 @@ class _TrimScreenState extends State<TrimScreen> {
   void _onChanged() {
     final newPreviewPath = _firstSelectedPath();
     if (newPreviewPath != _previewPath) {
-      _previewPath = newPreviewPath;
-      _previewThumbnail = null;
-      _previewDuration = null;
-      _previewError = null;
+      setState(() {
+        _previewPath = newPreviewPath;
+        _previewDuration = null;
+        _previewError = null;
+        _playerPosition = Duration.zero;
+        _zoom = 1.0;
+      });
       if (newPreviewPath != null) _loadPreview(newPreviewPath);
+    } else {
+      setState(() {});
     }
-    setState(() {});
   }
 
   Future<void> _loadPreview(String path) async {
     setState(() => _previewLoading = true);
     try {
       final info = await _ffprobeService.probe(path);
-      final thumb =
-          await _thumbnailService.extractFrame(path, duration: info.duration);
       if (!mounted || _previewPath != path) return;
       setState(() {
         _previewDuration = info.duration;
-        _previewThumbnail = thumb;
         _previewLoading = false;
         _startController.text = _formatDuration(Duration.zero);
         _endController.text = _formatDuration(info.duration);
@@ -114,22 +122,63 @@ class _TrimScreenState extends State<TrimScreen> {
     final hours = d.inHours;
     final minutes = d.inMinutes.remainder(60).toString().padLeft(2, '0');
     final seconds = d.inSeconds.remainder(60).toString().padLeft(2, '0');
-    return hours > 0 ? '$hours:$minutes:$seconds' : '${d.inMinutes}:$seconds';
+    final millis = d.inMilliseconds.remainder(1000).toString().padLeft(3, '0');
+    final hms = hours > 0 ? '$hours:$minutes:$seconds' : '${d.inMinutes}:$seconds';
+    return '$hms.$millis';
   }
 
-  /// Accepts "ss", "mm:ss" or "hh:mm:ss" (plain seconds too, e.g. "90").
+  /// Accepts "ss", "mm:ss", "hh:mm:ss", each with an optional ".mmm".
   static Duration? _parseDuration(String text) {
-    final parts = text.trim().split(':');
+    final trimmed = text.trim();
+    final dotIndex = trimmed.lastIndexOf('.');
+    var millis = 0;
+    var rest = trimmed;
+    if (dotIndex != -1) {
+      final msText = trimmed.substring(dotIndex + 1).padRight(3, '0');
+      millis = int.tryParse(msText.substring(0, 3)) ?? 0;
+      rest = trimmed.substring(0, dotIndex);
+    }
+
+    final parts = rest.split(':');
     if (parts.isEmpty || parts.any((p) => p.isEmpty)) return null;
     final nums = parts.map(int.tryParse).toList();
     if (nums.any((n) => n == null)) return null;
 
-    return switch (nums.length) {
+    final base = switch (nums.length) {
       1 => Duration(seconds: nums[0]!),
       2 => Duration(minutes: nums[0]!, seconds: nums[1]!),
       3 => Duration(hours: nums[0]!, minutes: nums[1]!, seconds: nums[2]!),
       _ => null,
     };
+    return base == null ? null : base + Duration(milliseconds: millis);
+  }
+
+  /// The time window currently shown on the sliders: the whole clip at
+  /// 1x, or a slice centered on the playhead once zoomed in.
+  (int, int) _windowMs() {
+    final totalMs = _previewDuration!.inMilliseconds;
+    if (_zoom <= 1.0) return (0, totalMs);
+    final windowMs = (totalMs / _zoom).clamp(200, totalMs).round();
+    final maxStart = (totalMs - windowMs).clamp(0, totalMs);
+    final start = (_playerPosition.inMilliseconds - windowMs ~/ 2)
+        .clamp(0, maxStart);
+    return (start, start + windowMs);
+  }
+
+  void _zoomBy(double factor) {
+    setState(() => _zoom = (_zoom * factor).clamp(1.0, 500.0));
+  }
+
+  void _setStartToPlayhead() {
+    setState(() {
+      _startController.text = _formatDuration(_playerPosition);
+    });
+  }
+
+  void _setEndToPlayhead() {
+    setState(() {
+      _endController.text = _formatDuration(_playerPosition);
+    });
   }
 
   /// Builds jobs for whatever's selected (if anything) and starts the
@@ -183,11 +232,30 @@ class _TrimScreenState extends State<TrimScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SizedBox(
-              width: 280,
+              width: 240,
               child: MediaLibraryPanel(library: widget.library),
             ),
-            const VerticalDivider(width: 32),
+            const VerticalDivider(width: 24),
             Expanded(
+              flex: 3,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: _buildPreviewArea()),
+                  if (_previewDuration != null) ...[
+                    const SizedBox(height: 4),
+                    _buildTransportRow(),
+                    const SizedBox(height: 4),
+                    _buildPositionSlider(),
+                    const SizedBox(height: 4),
+                    _buildRangeSlider(start, end),
+                  ],
+                ],
+              ),
+            ),
+            const VerticalDivider(width: 24),
+            Expanded(
+              flex: 2,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -197,35 +265,39 @@ class _TrimScreenState extends State<TrimScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _buildPreviewArea(),
-                          const SizedBox(height: 8),
-                          if (_previewDuration != null &&
-                              _previewDuration!.inSeconds > 0)
-                            _buildRangeSlider(start, end),
-                          const SizedBox(height: 8),
                           Wrap(
-                            spacing: 16,
+                            spacing: 12,
                             runSpacing: 8,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               _buildTimeField('Start', _startController),
+                              IconButton(
+                                tooltip: 'Set start to current position',
+                                icon: const Icon(Icons.login),
+                                onPressed: _previewDuration == null
+                                    ? null
+                                    : _setStartToPlayhead,
+                              ),
                               _buildTimeField('End', _endController),
-                              if (_previewDuration != null)
-                                Text(
-                                  'Clip length: '
-                                  '${_formatDuration(_previewDuration!)}',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodySmall,
-                                ),
+                              IconButton(
+                                tooltip: 'Set end to current position',
+                                icon: const Icon(Icons.logout),
+                                onPressed: _previewDuration == null
+                                    ? null
+                                    : _setEndToPlayhead,
+                              ),
                             ],
                           ),
+                          if (_previewDuration != null)
+                            Text(
+                              'Clip length: ${_formatDuration(_previewDuration!)}',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
                           if (!timesValid)
                             Padding(
                               padding: const EdgeInsets.only(top: 4),
                               child: Text(
-                                'End time must be after the start time '
-                                '(mm:ss or hh:mm:ss).',
+                                'End time must be after the start time.',
                                 style: TextStyle(
                                   color: Theme.of(context).colorScheme.error,
                                 ),
@@ -296,27 +368,76 @@ class _TrimScreenState extends State<TrimScreen> {
     );
   }
 
+  Widget _buildTransportRow() {
+    return Row(
+      children: [
+        IconButton(
+          icon: Icon(_playerPlaying ? Icons.pause : Icons.play_arrow),
+          onPressed: _playerController.playPause,
+        ),
+        Text(
+          '${_formatDuration(_playerPosition)} / '
+          '${_formatDuration(_previewDuration ?? Duration.zero)}',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        const Spacer(),
+        Text('Zoom', style: Theme.of(context).textTheme.bodySmall),
+        IconButton(
+          icon: const Icon(Icons.zoom_out),
+          tooltip: 'Zoom out',
+          onPressed: () => _zoomBy(0.5),
+        ),
+        IconButton(
+          icon: const Icon(Icons.zoom_in),
+          tooltip: 'Zoom in',
+          onPressed: () => _zoomBy(2),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPositionSlider() {
+    final (windowStart, windowEnd) = _windowMs();
+    final posMs =
+        _playerPosition.inMilliseconds.toDouble().clamp(windowStart.toDouble(), windowEnd.toDouble());
+
+    return Slider(
+      min: windowStart.toDouble(),
+      max: windowEnd.toDouble(),
+      value: posMs,
+      label: _formatDuration(Duration(milliseconds: posMs.round())),
+      onChanged: (v) =>
+          _playerController.seek(Duration(milliseconds: v.round())),
+    );
+  }
+
   Widget _buildRangeSlider(Duration? start, Duration? end) {
-    final maxSeconds = _previewDuration!.inSeconds.toDouble();
+    final (windowStart, windowEnd) = _windowMs();
     final values = RangeValues(
-      (start ?? Duration.zero).inSeconds.toDouble().clamp(0, maxSeconds),
-      (end ?? _previewDuration!).inSeconds.toDouble().clamp(0, maxSeconds),
+      (start ?? Duration.zero)
+          .inMilliseconds
+          .toDouble()
+          .clamp(windowStart.toDouble(), windowEnd.toDouble()),
+      (end ?? _previewDuration!)
+          .inMilliseconds
+          .toDouble()
+          .clamp(windowStart.toDouble(), windowEnd.toDouble()),
     );
 
     return RangeSlider(
-      min: 0,
-      max: maxSeconds,
+      min: windowStart.toDouble(),
+      max: windowEnd.toDouble(),
       values: values,
       labels: RangeLabels(
-        _formatDuration(Duration(seconds: values.start.round())),
-        _formatDuration(Duration(seconds: values.end.round())),
+        _formatDuration(Duration(milliseconds: values.start.round())),
+        _formatDuration(Duration(milliseconds: values.end.round())),
       ),
       onChanged: (v) {
         setState(() {
           _startController.text =
-              _formatDuration(Duration(seconds: v.start.round()));
+              _formatDuration(Duration(milliseconds: v.start.round()));
           _endController.text =
-              _formatDuration(Duration(seconds: v.end.round()));
+              _formatDuration(Duration(milliseconds: v.end.round()));
         });
       },
     );
@@ -324,56 +445,71 @@ class _TrimScreenState extends State<TrimScreen> {
 
   Widget _buildTimeField(String label, TextEditingController controller) {
     return SizedBox(
-      width: 120,
+      width: 110,
       child: TextField(
         controller: controller,
-        decoration: InputDecoration(labelText: '$label (mm:ss)'),
+        decoration: InputDecoration(labelText: '$label (mm:ss.ms)'),
         onChanged: (_) => setState(() {}),
       ),
     );
   }
 
   Widget _buildPreviewArea() {
-    if (_previewLoading) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 24),
-        child: Center(child: CircularProgressIndicator()),
+    if (_previewPath == null) {
+      return Center(
+        child: Text(
+          'Check a file in the list on the left first.',
+          style: Theme.of(context).textTheme.titleMedium,
+          textAlign: TextAlign.center,
+        ),
       );
     }
+    if (_previewLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
     if (_previewError != null) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
+      return Center(
         child: Text(
           'No preview: $_previewError',
           style: Theme.of(context).textTheme.bodySmall,
         ),
       );
     }
-    if (_previewThumbnail != null) {
-      final otherCount = widget.library.selected.length - 1;
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: Image.file(_previewThumbnail!, width: 320),
+    final otherCount = widget.library.selected.length - 1;
+    return Column(
+      children: [
+        Expanded(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: TrimPlayer(
+              key: ValueKey(_previewPath),
+              path: _previewPath!,
+              controller: _playerController,
+              onDurationKnown: (d) {
+                if (_previewDuration == null && mounted) {
+                  setState(() => _previewDuration = d);
+                }
+              },
+              onPositionChanged: (p) {
+                if (mounted) setState(() => _playerPosition = p);
+              },
+              onPlayingChanged: (playing) {
+                if (mounted) setState(() => _playerPlaying = playing);
+              },
             ),
-            if (otherCount > 0)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  'This start/end also applies to $otherCount other '
-                  'selected file${otherCount == 1 ? '' : 's'}.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-          ],
+          ),
         ),
-      );
-    }
-    return const SizedBox.shrink();
+        if (otherCount > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              'This start/end also applies to $otherCount other '
+              'selected file${otherCount == 1 ? '' : 's'}.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+      ],
+    );
   }
 
   Widget _buildQueueArea() {
