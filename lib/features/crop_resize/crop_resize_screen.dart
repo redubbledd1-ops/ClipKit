@@ -180,18 +180,22 @@ class _CropResizeScreenState extends State<CropResizeScreen> {
     setState(() => _customRect = rect);
   }
 
-  Future<void> _addSelectedToQueue() async {
+  /// Builds jobs for whatever's currently selected (if anything) and
+  /// immediately starts the queue -- there's no separate "add" step the
+  /// user has to remember to also hit "Start" after.
+  Future<void> _cropAndStart() async {
     final selected = widget.library.selected.toList();
-    if (selected.isEmpty) return;
-
-    setState(() => _isAddingFiles = true);
-    try {
-      await _addFilesToQueue(selected);
-    } finally {
-      // Always clears, even if something above threw unexpectedly --
-      // otherwise the button stays disabled forever after one bad run.
-      if (mounted) setState(() => _isAddingFiles = false);
+    if (selected.isNotEmpty) {
+      setState(() => _isAddingFiles = true);
+      try {
+        await _addFilesToQueue(selected);
+      } finally {
+        // Always clears, even if something above threw unexpectedly --
+        // otherwise the button stays disabled forever after one bad run.
+        if (mounted) setState(() => _isAddingFiles = false);
+      }
     }
+    if (mounted) widget.queue.start();
   }
 
   Future<void> _addFilesToQueue(List<String> selected) async {
@@ -277,24 +281,6 @@ class _CropResizeScreenState extends State<CropResizeScreen> {
                             skippedFiles: _skippedFiles,
                             onClear: () => setState(_skippedFiles.clear),
                           ),
-                          if (selectedCount == 0)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 4),
-                              child: Text(
-                                'Check a file in the list on the left first.',
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                            ),
-                          FilledButton.tonal(
-                            onPressed: (selectedCount > 0 && !_isAddingFiles)
-                                ? _addSelectedToQueue
-                                : null,
-                            child: Text(
-                              _isAddingFiles
-                                  ? 'Adding…'
-                                  : 'Add $selectedCount to queue',
-                            ),
-                          ),
                         ],
                       ),
                     ),
@@ -302,6 +288,14 @@ class _CropResizeScreenState extends State<CropResizeScreen> {
                   const Divider(height: 24),
                   Expanded(flex: 2, child: _buildQueueArea()),
                   const SizedBox(height: 8),
+                  if (selectedCount == 0 && !hasQueuedJobs)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(
+                        'Check a file in the list on the left first.',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
                   Row(
                     children: [
                       if (widget.queue.hasFinishedJobs) ...[
@@ -313,11 +307,19 @@ class _CropResizeScreenState extends State<CropResizeScreen> {
                       ],
                       Expanded(
                         child: FilledButton(
-                          onPressed: (!widget.queue.isRunning && hasQueuedJobs)
-                              ? widget.queue.start
+                          onPressed: (selectedCount > 0 || hasQueuedJobs) &&
+                                  !_isAddingFiles &&
+                                  !widget.queue.isRunning
+                              ? _cropAndStart
                               : null,
                           child: Text(
-                            widget.queue.isRunning ? 'Processing…' : 'Start',
+                            widget.queue.isRunning
+                                ? 'Processing…'
+                                : _isAddingFiles
+                                    ? 'Preparing…'
+                                    : selectedCount > 0
+                                        ? 'Crop $selectedCount video(s)'
+                                        : 'Start',
                           ),
                         ),
                       ),
@@ -365,6 +367,12 @@ class _CropResizeScreenState extends State<CropResizeScreen> {
       );
     }
     if (_previewThumbnail != null && _previewInfo != null) {
+      final info = _previewInfo!;
+      final rect = _currentRectFor(info);
+      final isUncropped = rect.x == 0 &&
+          rect.y == 0 &&
+          rect.width == info.width &&
+          rect.height == info.height;
       final otherCount = widget.library.selected.length - 1;
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -374,9 +382,9 @@ class _CropResizeScreenState extends State<CropResizeScreen> {
             LayoutBuilder(
               builder: (context, constraints) => CropOverlay(
                 thumbnail: _previewThumbnail!,
-                sourceWidth: _previewInfo!.width!,
-                sourceHeight: _previewInfo!.height!,
-                rect: _currentRectFor(_previewInfo!),
+                sourceWidth: info.width!,
+                sourceHeight: info.height!,
+                rect: rect,
                 onChanged: _applyRectFromOverlay,
                 maxWidth:
                     constraints.maxWidth.isFinite && constraints.maxWidth < 480
@@ -384,9 +392,20 @@ class _CropResizeScreenState extends State<CropResizeScreen> {
                         : 480,
               ),
             ),
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                isUncropped
+                    ? 'Box covers the full frame -- drag an edge or corner '
+                        'to actually crop something.'
+                    : 'Crop: ${rect.width}x${rect.height} at '
+                        '(${rect.x}, ${rect.y}).',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
             if (otherCount > 0)
               Padding(
-                padding: const EdgeInsets.only(top: 4),
+                padding: const EdgeInsets.only(top: 2),
                 child: Text(
                   'This crop box also applies to $otherCount other selected '
                   'file${otherCount == 1 ? '' : 's'}.',
