@@ -185,7 +185,16 @@ class _CropResizeScreenState extends State<CropResizeScreen> {
     if (selected.isEmpty) return;
 
     setState(() => _isAddingFiles = true);
+    try {
+      await _addFilesToQueue(selected);
+    } finally {
+      // Always clears, even if something above threw unexpectedly --
+      // otherwise the button stays disabled forever after one bad run.
+      if (mounted) setState(() => _isAddingFiles = false);
+    }
+  }
 
+  Future<void> _addFilesToQueue(List<String> selected) async {
     final customCrop = _cropPreset == CropPreset.custom
         ? (_customRect ??
             CropRect(
@@ -218,7 +227,6 @@ class _CropResizeScreenState extends State<CropResizeScreen> {
         }
       }
     }
-    if (mounted) setState(() => _isAddingFiles = false);
   }
 
   @override
@@ -269,6 +277,14 @@ class _CropResizeScreenState extends State<CropResizeScreen> {
                             skippedFiles: _skippedFiles,
                             onClear: () => setState(_skippedFiles.clear),
                           ),
+                          if (selectedCount == 0)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 4),
+                              child: Text(
+                                'Check a file in the list on the left first.',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ),
                           FilledButton.tonal(
                             onPressed: (selectedCount > 0 && !_isAddingFiles)
                                 ? _addSelectedToQueue

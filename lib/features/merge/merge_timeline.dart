@@ -157,6 +157,7 @@ class _MergeTimelineState extends State<MergeTimeline> {
                 child: ReorderableListView.builder(
                   scrollController: _scrollController,
                   scrollDirection: Axis.horizontal,
+                  buildDefaultDragHandles: false,
                   onReorderItem: widget.onReorder,
                   itemCount: widget.paths.length,
                   itemBuilder: (context, index) {
@@ -171,9 +172,12 @@ class _MergeTimelineState extends State<MergeTimeline> {
                         left: index == 0 ? _blockGap : _blockGap - overlap,
                         right: _blockGap,
                       ),
-                      child: SizedBox(
-                        width: width,
-                        child: _buildBlock(context, index, path, duration),
+                      child: ReorderableDragStartListener(
+                        index: index,
+                        child: SizedBox(
+                          width: width,
+                          child: _buildBlock(context, index, path, duration),
+                        ),
                       ),
                     );
                   },
