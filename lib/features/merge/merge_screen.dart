@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../../core/ffmpeg/ffprobe_service.dart';
+import '../../core/ffmpeg/thumbnail_service.dart';
 import '../../core/library/media_library.dart';
 import '../../core/models/job_status.dart';
 import '../../core/queue/job_queue.dart';
@@ -29,10 +32,12 @@ class _MergeScreenState extends State<MergeScreen> {
   final _queue = JobQueue();
   final _controller = MergeController();
   final _ffprobeService = FfprobeService();
+  final _thumbnailService = ThumbnailService();
   final _fileNameController = TextEditingController(text: 'merged');
 
   final List<String> _pendingFiles = [];
   final Map<String, Duration> _durations = {};
+  final Map<String, File> _thumbnails = {};
   bool _useSelectedFiles = false;
   String? _outputDir;
   bool _isBuildingJob = false;
@@ -69,6 +74,7 @@ class _MergeScreenState extends State<MergeScreen> {
           !_pendingFiles.contains(path)) {
         _pendingFiles.add(path);
         _probeDuration(path);
+        _loadThumbnail(path);
       }
     }
     // Only drop files that came from the library and got deselected there;
@@ -82,6 +88,7 @@ class _MergeScreenState extends State<MergeScreen> {
     setState(() => _pendingFiles.addAll(paths));
     for (final path in paths) {
       _probeDuration(path);
+      _loadThumbnail(path);
     }
   }
 
@@ -93,6 +100,16 @@ class _MergeScreenState extends State<MergeScreen> {
     } catch (_) {
       // Timeline falls back to a placeholder width; the real error (if
       // any) surfaces when building the merge job.
+    }
+  }
+
+  Future<void> _loadThumbnail(String path) async {
+    try {
+      final thumb = await _thumbnailService.extractFrame(path);
+      if (!mounted) return;
+      setState(() => _thumbnails[path] = thumb);
+    } catch (_) {
+      // Timeline falls back to a plain color block; not fatal.
     }
   }
 
@@ -275,6 +292,7 @@ class _MergeScreenState extends State<MergeScreen> {
     return MergeTimeline(
       paths: _pendingFiles,
       durations: _durations,
+      thumbnails: _thumbnails,
       onReorder: _reorder,
       onRemove: _removeFile,
     );

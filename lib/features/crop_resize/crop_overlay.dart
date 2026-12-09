@@ -4,15 +4,28 @@ import 'package:flutter/material.dart';
 
 import '../../core/models/crop_preset.dart';
 
-enum _Corner { topLeft, topRight, bottomLeft, bottomRight }
+enum _Handle {
+  move,
+  topLeft,
+  topRight,
+  bottomLeft,
+  bottomRight,
+  topMid,
+  bottomMid,
+  leftMid,
+  rightMid,
+}
 
 /// Visual crop editor: a representative video frame with a draggable crop
-/// box (corner handles to resize, drag the box itself to move). Reports
-/// the crop rectangle in source-pixel coordinates via [onChanged].
-class CropOverlay extends StatelessWidget {
-  static const _handleSize = 16.0;
-  static const _minSizePx = 20;
-
+/// box. The box itself moves it; 4 edge-midpoint handles resize one side
+/// at a time; 4 corner handles resize two sides at once. Reports the
+/// crop rectangle in source-pixel coordinates via [onChanged].
+///
+/// Dragging is computed from the *cumulative* distance since the drag
+/// started (not per-frame deltas), so it tracks the cursor exactly even
+/// when zoomed out far enough that small per-frame moves would otherwise
+/// round away to nothing and make the box feel laggy/stuck.
+class CropOverlay extends StatefulWidget {
   final File thumbnail;
   final int sourceWidth;
   final int sourceHeight;
@@ -31,15 +44,29 @@ class CropOverlay extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final displayWidth = maxWidth;
-    final displayHeight = displayWidth * sourceHeight / sourceWidth;
-    final scale = displayWidth / sourceWidth;
+  State<CropOverlay> createState() => _CropOverlayState();
+}
 
-    final left = rect.x * scale;
-    final top = rect.y * scale;
-    final width = rect.width * scale;
-    final height = rect.height * scale;
+class _CropOverlayState extends State<CropOverlay> {
+  static const _handleSize = 16.0;
+  static const _minSizePx = 20;
+
+  _Handle? _activeHandle;
+  CropRect? _dragStartRect;
+  Offset? _dragStartGlobal;
+  double _scale = 1;
+
+  @override
+  Widget build(BuildContext context) {
+    final displayWidth = widget.maxWidth;
+    final displayHeight =
+        displayWidth * widget.sourceHeight / widget.sourceWidth;
+    _scale = displayWidth / widget.sourceWidth;
+
+    final left = widget.rect.x * _scale;
+    final top = widget.rect.y * _scale;
+    final width = widget.rect.width * _scale;
+    final height = widget.rect.height * _scale;
 
     return ClipRect(
       child: SizedBox(
@@ -49,12 +76,13 @@ class CropOverlay extends StatelessWidget {
           clipBehavior: Clip.none,
           children: [
             Positioned.fill(
-              child: Image.file(thumbnail, fit: BoxFit.fill),
+              child: Image.file(widget.thumbnail, fit: BoxFit.fill),
             ),
             Positioned.fill(
               child: IgnorePointer(
                 child: CustomPaint(
-                  painter: _DimPainter(Rect.fromLTWH(left, top, width, height)),
+                  painter:
+                      _DimPainter(Rect.fromLTWH(left, top, width, height)),
                 ),
               ),
             ),
@@ -63,9 +91,9 @@ class CropOverlay extends StatelessWidget {
               top: top,
               width: width,
               height: height,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onPanUpdate: (details) => _move(details.delta, scale),
+              child: _dragArea(
+                handle: _Handle.move,
+                cursor: SystemMouseCursors.move,
                 child: Container(
                   decoration: BoxDecoration(
                     border: Border.all(color: Colors.white, width: 2),
@@ -74,27 +102,26 @@ class CropOverlay extends StatelessWidget {
               ),
             ),
             for (final entry in {
-              _Corner.topLeft: Offset(left, top),
-              _Corner.topRight: Offset(left + width, top),
-              _Corner.bottomLeft: Offset(left, top + height),
-              _Corner.bottomRight: Offset(left + width, top + height),
+              _Handle.topLeft: Offset(left, top),
+              _Handle.topRight: Offset(left + width, top),
+              _Handle.bottomLeft: Offset(left, top + height),
+              _Handle.bottomRight: Offset(left + width, top + height),
             }.entries)
-              Positioned(
-                left: entry.value.dx - _handleSize / 2,
-                top: entry.value.dy - _handleSize / 2,
-                width: _handleSize,
-                height: _handleSize,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onPanUpdate: (details) => _resize(entry.key, details.delta, scale),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      border: Border.all(color: Colors.black45),
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                ),
+              _buildHandle(
+                entry.value,
+                entry.key,
+                _cursorForCorner(entry.key),
+              ),
+            for (final entry in {
+              _Handle.topMid: Offset(left + width / 2, top),
+              _Handle.bottomMid: Offset(left + width / 2, top + height),
+              _Handle.leftMid: Offset(left, top + height / 2),
+              _Handle.rightMid: Offset(left + width, top + height / 2),
+            }.entries)
+              _buildHandle(
+                entry.value,
+                entry.key,
+                _cursorForMid(entry.key),
               ),
           ],
         ),
@@ -102,48 +129,125 @@ class CropOverlay extends StatelessWidget {
     );
   }
 
-  void _move(Offset delta, double scale) {
-    final dx = (delta.dx / scale).round();
-    final dy = (delta.dy / scale).round();
-    final x = (rect.x + dx).clamp(0, sourceWidth - rect.width);
-    final y = (rect.y + dy).clamp(0, sourceHeight - rect.height);
-    onChanged(CropRect(x: x, y: y, width: rect.width, height: rect.height));
+  MouseCursor _cursorForCorner(_Handle handle) {
+    return handle == _Handle.topLeft || handle == _Handle.bottomRight
+        ? SystemMouseCursors.resizeUpLeftDownRight
+        : SystemMouseCursors.resizeUpRightDownLeft;
   }
 
-  void _resize(_Corner corner, Offset delta, double scale) {
-    final dx = (delta.dx / scale).round();
-    final dy = (delta.dy / scale).round();
+  MouseCursor _cursorForMid(_Handle handle) {
+    return handle == _Handle.topMid || handle == _Handle.bottomMid
+        ? SystemMouseCursors.resizeUpDown
+        : SystemMouseCursors.resizeLeftRight;
+  }
 
-    var x = rect.x;
-    var y = rect.y;
-    var width = rect.width;
-    var height = rect.height;
+  Widget _buildHandle(Offset center, _Handle handle, MouseCursor cursor) {
+    return Positioned(
+      left: center.dx - _handleSize / 2,
+      top: center.dy - _handleSize / 2,
+      width: _handleSize,
+      height: _handleSize,
+      child: _dragArea(
+        handle: handle,
+        cursor: cursor,
+        child: Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            border: Border.all(color: Colors.black45),
+            shape: BoxShape.circle,
+          ),
+        ),
+      ),
+    );
+  }
 
-    switch (corner) {
-      case _Corner.topLeft:
-        x += dx;
-        y += dy;
-        width -= dx;
-        height -= dy;
-      case _Corner.topRight:
-        y += dy;
-        width += dx;
-        height -= dy;
-      case _Corner.bottomLeft:
-        x += dx;
-        width -= dx;
-        height += dy;
-      case _Corner.bottomRight:
-        width += dx;
-        height += dy;
+  Widget _dragArea({
+    required _Handle handle,
+    required MouseCursor cursor,
+    required Widget child,
+  }) {
+    return MouseRegion(
+      cursor: cursor,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onPanStart: (details) {
+          _activeHandle = handle;
+          _dragStartRect = widget.rect;
+          _dragStartGlobal = details.globalPosition;
+        },
+        onPanUpdate: (details) => _updateDrag(details.globalPosition),
+        onPanEnd: (_) => _endDrag(),
+        onPanCancel: _endDrag,
+        child: child,
+      ),
+    );
+  }
+
+  void _endDrag() {
+    _activeHandle = null;
+    _dragStartRect = null;
+    _dragStartGlobal = null;
+  }
+
+  void _updateDrag(Offset globalPosition) {
+    final handle = _activeHandle;
+    final start = _dragStartRect;
+    final startGlobal = _dragStartGlobal;
+    if (handle == null || start == null || startGlobal == null) return;
+
+    final totalDelta = globalPosition - startGlobal;
+    final dx = totalDelta.dx / _scale;
+    final dy = totalDelta.dy / _scale;
+
+    widget.onChanged(_computeRect(handle, start, dx, dy));
+  }
+
+  CropRect _computeRect(_Handle handle, CropRect start, double dx, double dy) {
+    var x = start.x;
+    var y = start.y;
+    var width = start.width;
+    var height = start.height;
+
+    final affectsLeft = handle == _Handle.topLeft ||
+        handle == _Handle.bottomLeft ||
+        handle == _Handle.leftMid;
+    final affectsRight = handle == _Handle.topRight ||
+        handle == _Handle.bottomRight ||
+        handle == _Handle.rightMid;
+    final affectsTop = handle == _Handle.topLeft ||
+        handle == _Handle.topRight ||
+        handle == _Handle.topMid;
+    final affectsBottom = handle == _Handle.bottomLeft ||
+        handle == _Handle.bottomRight ||
+        handle == _Handle.bottomMid;
+
+    if (handle == _Handle.move) {
+      x = (x + dx.round()).clamp(0, widget.sourceWidth - width);
+      y = (y + dy.round()).clamp(0, widget.sourceHeight - height);
+      return CropRect(x: x, y: y, width: width, height: height);
     }
 
-    x = x.clamp(0, sourceWidth - _minSizePx);
-    y = y.clamp(0, sourceHeight - _minSizePx);
-    width = width.clamp(_minSizePx, sourceWidth - x);
-    height = height.clamp(_minSizePx, sourceHeight - y);
+    if (affectsLeft) {
+      x += dx.round();
+      width -= dx.round();
+    }
+    if (affectsRight) {
+      width += dx.round();
+    }
+    if (affectsTop) {
+      y += dy.round();
+      height -= dy.round();
+    }
+    if (affectsBottom) {
+      height += dy.round();
+    }
 
-    onChanged(CropRect(x: x, y: y, width: width, height: height));
+    x = x.clamp(0, widget.sourceWidth - _minSizePx);
+    y = y.clamp(0, widget.sourceHeight - _minSizePx);
+    width = width.clamp(_minSizePx, widget.sourceWidth - x);
+    height = height.clamp(_minSizePx, widget.sourceHeight - y);
+
+    return CropRect(x: x, y: y, width: width, height: height);
   }
 }
 

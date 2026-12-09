@@ -240,37 +240,48 @@ class _CropResizeScreenState extends State<CropResizeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _buildCropRow(),
-                  const SizedBox(height: 8),
-                  _buildPreviewArea(),
-                  if (_cropPreset == CropPreset.custom) ...[
-                    const SizedBox(height: 8),
-                    _buildCustomCropFields(),
-                  ],
-                  const SizedBox(height: 8),
-                  _buildResizeRow(),
-                  const SizedBox(height: 8),
-                  OutputFolderPicker(
-                    outputDir: _outputDir,
-                    onChanged: (path) => setState(() => _outputDir = path),
-                  ),
-                  const SizedBox(height: 8),
-                  SkippedFilesList(
-                    skippedFiles: _skippedFiles,
-                    onClear: () => setState(_skippedFiles.clear),
-                  ),
-                  FilledButton.tonal(
-                    onPressed: (selectedCount > 0 && !_isAddingFiles)
-                        ? _addSelectedToQueue
-                        : null,
-                    child: Text(
-                      _isAddingFiles
-                          ? 'Adding…'
-                          : 'Add $selectedCount to queue',
+                  Expanded(
+                    flex: 3,
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildCropRow(),
+                          const SizedBox(height: 8),
+                          _buildPreviewArea(),
+                          if (_cropPreset == CropPreset.custom) ...[
+                            const SizedBox(height: 8),
+                            _buildCustomCropFields(),
+                          ],
+                          const SizedBox(height: 8),
+                          _buildResizeRow(),
+                          const SizedBox(height: 8),
+                          OutputFolderPicker(
+                            outputDir: _outputDir,
+                            onChanged: (path) =>
+                                setState(() => _outputDir = path),
+                          ),
+                          const SizedBox(height: 8),
+                          SkippedFilesList(
+                            skippedFiles: _skippedFiles,
+                            onClear: () => setState(_skippedFiles.clear),
+                          ),
+                          FilledButton.tonal(
+                            onPressed: (selectedCount > 0 && !_isAddingFiles)
+                                ? _addSelectedToQueue
+                                : null,
+                            child: Text(
+                              _isAddingFiles
+                                  ? 'Adding…'
+                                  : 'Add $selectedCount to queue',
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                   const Divider(height: 24),
-                  Expanded(child: _buildQueueArea()),
+                  Expanded(flex: 2, child: _buildQueueArea()),
                   const SizedBox(height: 8),
                   Row(
                     children: [
