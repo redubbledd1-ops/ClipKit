@@ -199,6 +199,10 @@ class _TrimScreenState extends State<TrimScreen> {
                         children: [
                           _buildPreviewArea(),
                           const SizedBox(height: 8),
+                          if (_previewDuration != null &&
+                              _previewDuration!.inSeconds > 0)
+                            _buildRangeSlider(start, end),
+                          const SizedBox(height: 8),
                           Wrap(
                             spacing: 16,
                             runSpacing: 8,
@@ -289,6 +293,32 @@ class _TrimScreenState extends State<TrimScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildRangeSlider(Duration? start, Duration? end) {
+    final maxSeconds = _previewDuration!.inSeconds.toDouble();
+    final values = RangeValues(
+      (start ?? Duration.zero).inSeconds.toDouble().clamp(0, maxSeconds),
+      (end ?? _previewDuration!).inSeconds.toDouble().clamp(0, maxSeconds),
+    );
+
+    return RangeSlider(
+      min: 0,
+      max: maxSeconds,
+      values: values,
+      labels: RangeLabels(
+        _formatDuration(Duration(seconds: values.start.round())),
+        _formatDuration(Duration(seconds: values.end.round())),
+      ),
+      onChanged: (v) {
+        setState(() {
+          _startController.text =
+              _formatDuration(Duration(seconds: v.start.round()));
+          _endController.text =
+              _formatDuration(Duration(seconds: v.end.round()));
+        });
+      },
     );
   }
 
