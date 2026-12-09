@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../core/ffmpeg/ffprobe_service.dart';
+import '../../core/io/default_output_dir.dart';
 import '../../core/models/job.dart';
 import '../../core/models/media_info.dart';
 
@@ -260,7 +261,7 @@ class MergeController {
     required bool audioOnly,
     String? audioCodec,
   }) {
-    final dir = outputDir ?? p.dirname(inputPaths.first);
+    final dir = resolveOutputDir(inputPaths.first, outputDir);
     final baseName = outputFileName.trim().isEmpty
         ? 'merged'
         : p.basenameWithoutExtension(outputFileName.trim());

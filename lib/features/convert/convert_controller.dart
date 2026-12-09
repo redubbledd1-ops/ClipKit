@@ -2,6 +2,7 @@ import 'package:path/path.dart' as p;
 
 import '../../core/ffmpeg/ffprobe_service.dart';
 import '../../core/ffmpeg/mp4_compat.dart';
+import '../../core/io/default_output_dir.dart';
 import '../../core/models/convert_target.dart';
 import '../../core/models/job.dart';
 import '../../core/models/media_info.dart';
@@ -47,7 +48,7 @@ class ConvertController {
   }) async {
     final info = await _ffprobeService.probe(inputPath);
     final ext = p.extension(inputPath);
-    final dir = outputDir ?? p.dirname(inputPath);
+    final dir = resolveOutputDir(inputPath, outputDir);
     final baseName = p.basenameWithoutExtension(inputPath);
     var outputPath = p.join(dir, '$baseName$ext');
     if (p.equals(outputPath, inputPath)) {
@@ -129,7 +130,7 @@ class ConvertController {
     String? outputDir,
     ConvertTarget target,
   ) {
-    final dir = outputDir ?? p.dirname(inputPath);
+    final dir = resolveOutputDir(inputPath, outputDir);
     final baseName = p.basenameWithoutExtension(inputPath);
     var outputPath = p.join(dir, '$baseName.${target.extension}');
 

@@ -2,6 +2,7 @@ import 'package:path/path.dart' as p;
 
 import '../../core/ffmpeg/ffprobe_service.dart';
 import '../../core/ffmpeg/mp4_compat.dart';
+import '../../core/io/default_output_dir.dart';
 import '../../core/models/crop_preset.dart';
 import '../../core/models/job.dart';
 
@@ -78,7 +79,7 @@ class CropResizeController {
   }
 
   String _resolveOutputPath(String inputPath, String? outputDir) {
-    final dir = outputDir ?? p.dirname(inputPath);
+    final dir = resolveOutputDir(inputPath, outputDir);
     final baseName = p.basenameWithoutExtension(inputPath);
     var outputPath = p.join(dir, '$baseName.mp4');
 

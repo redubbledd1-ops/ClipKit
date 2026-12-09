@@ -1,8 +1,10 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
-/// Lets the user pick an output folder; shows "next to source file" when
-/// none is chosen, since that's ClipKit's default (never overwrite source).
+/// Lets the user pick an output folder; shows a hint about the default
+/// when none is chosen: a "Result" subfolder next to each source file
+/// (created on demand), so outputs never land in or clutter the original
+/// folder, and the source is never overwritten.
 class OutputFolderPicker extends StatelessWidget {
   final String? outputDir;
   final void Function(String? path) onChanged;
@@ -19,7 +21,7 @@ class OutputFolderPicker extends StatelessWidget {
       children: [
         Expanded(
           child: Text(
-            outputDir ?? 'Output: next to source file',
+            outputDir ?? "Output: a 'Result' folder next to each source file",
             overflow: TextOverflow.ellipsis,
           ),
         ),

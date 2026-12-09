@@ -1,18 +1,25 @@
 import 'package:flutter/material.dart';
-import 'package:path/path.dart' as p;
 
+import '../../core/ffmpeg/ffprobe_service.dart';
+import '../../core/library/media_library.dart';
 import '../../core/models/job_status.dart';
 import '../../core/queue/job_queue.dart';
 import '../shared/drag_drop_zone.dart';
 import '../shared/job_list_tile.dart';
 import '../shared/output_folder_picker.dart';
 import 'merge_controller.dart';
+import 'merge_timeline.dart';
 
-/// Merge tool: drop files, reorder them, then add the ordered set as one
-/// job to the queue. Same codec/resolution across clips -> lossless
-/// concat demuxer; otherwise scale/pad + re-encode via the concat filter.
+/// Merge tool: drop files onto a timeline (order left-to-right, scroll to
+/// zoom), then add the ordered set as one job to the queue. Same
+/// codec/resolution across clips -> lossless concat demuxer; otherwise
+/// scale/pad + re-encode via the concat filter. Can also pull in whatever
+/// is currently selected in the shared library (off by default, so
+/// switching tabs doesn't silently stage a merge).
 class MergeScreen extends StatefulWidget {
-  const MergeScreen({super.key});
+  final MediaLibrary library;
+
+  const MergeScreen({super.key, required this.library});
 
   @override
   State<MergeScreen> createState() => _MergeScreenState();
@@ -21,9 +28,12 @@ class MergeScreen extends StatefulWidget {
 class _MergeScreenState extends State<MergeScreen> {
   final _queue = JobQueue();
   final _controller = MergeController();
+  final _ffprobeService = FfprobeService();
   final _fileNameController = TextEditingController(text: 'merged');
 
   final List<String> _pendingFiles = [];
+  final Map<String, Duration> _durations = {};
+  bool _useSelectedFiles = false;
   String? _outputDir;
   bool _isBuildingJob = false;
   String? _mergeError;
@@ -32,19 +42,58 @@ class _MergeScreenState extends State<MergeScreen> {
   void initState() {
     super.initState();
     _queue.addListener(_onQueueChanged);
+    widget.library.addListener(_onLibraryChanged);
   }
 
   @override
   void dispose() {
     _queue.removeListener(_onQueueChanged);
+    widget.library.removeListener(_onLibraryChanged);
     _fileNameController.dispose();
     super.dispose();
   }
 
   void _onQueueChanged() => setState(() {});
 
+  void _onLibraryChanged() {
+    if (!_useSelectedFiles) return;
+    setState(_syncFromLibrarySelection);
+  }
+
+  /// Adds newly selected files (in library order) to the end of the
+  /// timeline, and drops ones that got deselected elsewhere, while
+  /// leaving the order of files already on the timeline untouched.
+  void _syncFromLibrarySelection() {
+    for (final path in widget.library.files) {
+      if (widget.library.selected.contains(path) &&
+          !_pendingFiles.contains(path)) {
+        _pendingFiles.add(path);
+        _probeDuration(path);
+      }
+    }
+    // Only drop files that came from the library and got deselected there;
+    // leave files the user dropped directly onto this screen alone.
+    _pendingFiles.removeWhere((path) =>
+        widget.library.files.contains(path) &&
+        !widget.library.selected.contains(path));
+  }
+
   void _handleFilesDropped(List<String> paths) {
     setState(() => _pendingFiles.addAll(paths));
+    for (final path in paths) {
+      _probeDuration(path);
+    }
+  }
+
+  Future<void> _probeDuration(String path) async {
+    try {
+      final info = await _ffprobeService.probe(path);
+      if (!mounted) return;
+      setState(() => _durations[path] = info.duration);
+    } catch (_) {
+      // Timeline falls back to a placeholder width; the real error (if
+      // any) surfaces when building the merge job.
+    }
   }
 
   void _removeFile(int index) {
@@ -108,7 +157,25 @@ class _MergeScreenState extends State<MergeScreen> {
               outputDir: _outputDir,
               onChanged: (path) => setState(() => _outputDir = path),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Checkbox(
+                  value: _useSelectedFiles,
+                  onChanged: (v) => setState(() {
+                    _useSelectedFiles = v!;
+                    if (_useSelectedFiles) _syncFromLibrarySelection();
+                  }),
+                ),
+                const Flexible(
+                  child: Text(
+                    'Use the files currently selected in the library',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
             if (_mergeError != null) _buildMergeErrorBanner(),
             Expanded(
               child: DragDropZone(
@@ -205,21 +272,11 @@ class _MergeScreenState extends State<MergeScreen> {
       );
     }
 
-    return ReorderableListView.builder(
-      itemCount: _pendingFiles.length,
-      onReorderItem: _reorder,
-      itemBuilder: (context, index) {
-        final path = _pendingFiles[index];
-        return ListTile(
-          key: ValueKey(path + index.toString()),
-          leading: Text('${index + 1}'),
-          title: Text(p.basename(path)),
-          trailing: IconButton(
-            icon: const Icon(Icons.close),
-            onPressed: () => _removeFile(index),
-          ),
-        );
-      },
+    return MergeTimeline(
+      paths: _pendingFiles,
+      durations: _durations,
+      onReorder: _reorder,
+      onRemove: _removeFile,
     );
   }
 }
