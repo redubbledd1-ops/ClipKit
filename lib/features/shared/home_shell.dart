@@ -43,31 +43,15 @@ class _HomeShellState extends State<HomeShell> {
     return Scaffold(
       body: Row(
         children: [
-          NavigationRail(
+          _SideRail(
             selectedIndex: _selectedIndex,
-            onDestinationSelected: (i) => setState(() => _selectedIndex = i),
-            labelType: NavigationRailLabelType.all,
-            destinations: const [
-              NavigationRailDestination(
-                icon: Icon(Icons.swap_horiz),
-                label: Text('Convert'),
-              ),
-              NavigationRailDestination(
-                icon: Icon(Icons.compress),
-                label: Text('Compress'),
-              ),
-              NavigationRailDestination(
-                icon: Icon(Icons.crop),
-                label: Text('Crop'),
-              ),
-              NavigationRailDestination(
-                icon: Icon(Icons.content_cut),
-                label: Text('Trim'),
-              ),
-              NavigationRailDestination(
-                icon: Icon(Icons.merge_type),
-                label: Text('Merge'),
-              ),
+            onSelected: (i) => setState(() => _selectedIndex = i),
+            items: const [
+              _SideRailItem(Icons.swap_horiz, 'Convert'),
+              _SideRailItem(Icons.compress, 'Compress'),
+              _SideRailItem(Icons.crop, 'Crop'),
+              _SideRailItem(Icons.content_cut, 'Trim'),
+              _SideRailItem(Icons.merge_type, 'Merge'),
             ],
           ),
           const VerticalDivider(width: 1),
@@ -80,6 +64,95 @@ class _HomeShellState extends State<HomeShell> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _SideRailItem {
+  final IconData icon;
+  final String label;
+
+  const _SideRailItem(this.icon, this.label);
+}
+
+/// A simple vertical nav list with an explicit, equal gap between every
+/// item, top-aligned -- unlike [NavigationRail], whose own spacing isn't
+/// guaranteed to be even once more destinations are added than its
+/// default layout was sized for.
+class _SideRail extends StatelessWidget {
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+  final List<_SideRailItem> items;
+
+  const _SideRail({
+    required this.selectedIndex,
+    required this.onSelected,
+    required this.items,
+  });
+
+  static const _itemGap = 12.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Container(
+      width: 88,
+      color: colorScheme.surface,
+      child: Column(
+        children: [
+          const SizedBox(height: _itemGap),
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) const SizedBox(height: _itemGap),
+            _buildItem(context, i, items[i], colorScheme),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildItem(
+    BuildContext context,
+    int index,
+    _SideRailItem item,
+    ColorScheme colorScheme,
+  ) {
+    final selected = index == selectedIndex;
+    return InkWell(
+      onTap: () => onSelected(index),
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 56,
+              height: 32,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: selected ? colorScheme.secondaryContainer : null,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Icon(
+                item.icon,
+                color: selected
+                    ? colorScheme.onSecondaryContainer
+                    : colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              item.label,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: selected
+                        ? colorScheme.onSurface
+                        : colorScheme.onSurfaceVariant,
+                  ),
+            ),
+          ],
+        ),
       ),
     );
   }
