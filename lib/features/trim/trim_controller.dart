@@ -6,6 +6,14 @@ import '../../core/models/job.dart';
 
 /// Builds Trim jobs: cuts out [start, end) with a stream copy (no
 /// re-encode, so it's fast), keeping the file's own container/codec.
+///
+/// [end] is given as an offset *from the end of this particular file*,
+/// not an absolute timestamp: when several selected files have
+/// different lengths, "keep up to the last 10s" should mean the same
+/// thing for a 1-minute clip and a 20-minute one, so the screen works
+/// out how much is being trimmed off the back of the file it previewed
+/// and every other file re-derives its own absolute end from that same
+/// offset and its own duration.
 class TrimController {
   final FfprobeService _ffprobeService;
 
@@ -15,14 +23,20 @@ class TrimController {
   Future<Job> buildJob({
     required String inputPath,
     required Duration start,
-    required Duration end,
+    required Duration endOffsetFromEnd,
     String? outputDir,
   }) async {
+    final info = await _ffprobeService.probe(inputPath);
+    final end = info.duration - endOffsetFromEnd;
+
     if (end <= start) {
-      throw Exception('End time must be after the start time.');
+      throw Exception(
+        'End time goes past the start for this '
+        '${_formatDuration(info.duration)} clip (would end at '
+        '${_formatDuration(end)}).',
+      );
     }
 
-    final info = await _ffprobeService.probe(inputPath);
     final duration = end - start;
     final outputPath = _resolveOutputPath(inputPath, outputDir);
 
@@ -50,6 +64,12 @@ class TrimController {
   }
 
   String _seconds(Duration d) => (d.inMilliseconds / 1000).toStringAsFixed(3);
+
+  String _formatDuration(Duration d) {
+    final clamped = d.isNegative ? Duration.zero : d;
+    final seconds = clamped.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '${clamped.inMinutes}:$seconds';
+  }
 
   String _resolveOutputPath(String inputPath, String? outputDir) {
     final dir = resolveOutputDir(inputPath, outputDir);

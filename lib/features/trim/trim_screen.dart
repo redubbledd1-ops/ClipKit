@@ -183,12 +183,22 @@ class _TrimScreenState extends State<TrimScreen> {
 
   /// Builds jobs for whatever's selected (if anything) and starts the
   /// shared queue right away -- no separate "add to queue" step.
+  ///
+  /// The end time is set against the previewed clip's own length; other
+  /// selected files (which may be a different length) get the same
+  /// "how much comes off the end" offset instead of that same absolute
+  /// timestamp, so a short and a long clip both get trimmed relative to
+  /// their own end, not to the preview clip's end point.
   Future<void> _trimAndStart() async {
     final selected = widget.library.selected.toList();
     final start = _parseDuration(_startController.text);
     final end = _parseDuration(_endController.text);
 
-    if (selected.isNotEmpty && start != null && end != null) {
+    if (selected.isNotEmpty &&
+        start != null &&
+        end != null &&
+        _previewDuration != null) {
+      final endOffsetFromEnd = _previewDuration! - end;
       setState(() => _isAddingFiles = true);
       try {
         for (final path in selected) {
@@ -196,7 +206,7 @@ class _TrimScreenState extends State<TrimScreen> {
             final job = await _controller.buildJob(
               inputPath: path,
               start: start,
-              end: end,
+              endOffsetFromEnd: endOffsetFromEnd,
               outputDir: _outputDir,
             );
             widget.queue.addJob(job);
