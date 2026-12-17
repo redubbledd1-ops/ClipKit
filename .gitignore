@@ -35,6 +35,8 @@ migrate_working_dir/
 .pub-cache/
 .pub/
 /build/
+# Installer build output (tool\installer.iss); shipped via GitHub Releases, not git
+/dist/
 /coverage/
 
 # Symbolication related

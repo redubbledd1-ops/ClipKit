@@ -1,7 +1,10 @@
 # ClipKit
 
+**[⬇ Download the latest installer (ClipKitSetup.exe)](https://github.com/redubbledd1-ops/ClipKit/releases/latest/download/ClipKitSetup.exe)**
+
 A simple, all-in-one Windows desktop app for everyday video/audio jobs
-(convert, compress, crop/resize, merge) — a thin GUI around ffmpeg/ffprobe.
+(convert, compress, crop/resize, trim, merge) — a thin GUI around
+ffmpeg/ffprobe.
 
 ## Tools
 
@@ -13,6 +16,10 @@ A simple, all-in-one Windows desktop app for everyday video/audio jobs
   with an optional downscale.
 - **Crop/Resize**: aspect-ratio crop presets (centered, computed from the
   source resolution) or custom x/y/width/height, plus an optional resize.
+- **Trim**: cut a clip down to a start/end point with a stream copy (fast,
+  no re-encode). Real video/audio playback to find the exact moment, a
+  zoomable timeline for millisecond precision, and start/end handles that
+  snap to the current playhead.
 - **Merge**: reorder clips, then merge. Same codec/resolution across all
   clips -> lossless concat demuxer; otherwise scales/pads to a common
   resolution and re-encodes.
@@ -51,5 +58,16 @@ somewhere else.
 **Before shipping this publicly**: ffmpeg built with libx264 is GPL, so
 distributing it requires either providing source or switching to an
 LGPL build — see `TODO.md`.
+
+## Building the installer
+
+```powershell
+.\tool\bundle_release.ps1
+& "C:\Users\<you>\AppData\Local\Programs\Inno Setup 6\ISCC.exe" tool\installer.iss
+```
+
+Produces `dist\ClipKitSetup.exe`. Attach that file (as `ClipKitSetup.exe`)
+to a GitHub Release to publish it — the download link above always
+points at the newest release's asset of that name.
 
 See `TODO.md` for what's left.
